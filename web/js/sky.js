@@ -347,10 +347,11 @@
     }
 
     function drawNames(w, h, fov) {
-      const maxRank = fov > 110 ? 1 : fov > 70 ? 2 : 3;
+      const f = fov * Math.max(1, 900 / Math.max(w, h));   // küçük ekranda aynı açı daha sıkışık: daha az ad
+      const maxRank = f > 110 ? 1 : f > 70 ? 2 : 3;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = `500 ${fov > 100 ? 11 : 12}px system-ui, sans-serif`;
+      ctx.font = `500 ${f > 100 ? 11 : 12}px system-ui, sans-serif`;
       for (const [abbr, ra, dec, rank] of cons.labels) {
         if (rank > maxRank) continue;
         if (state.horizon && state.groundAlpha > 0.85 && altaz(ra, dec).alt < -2) continue;   // opak yerin altı

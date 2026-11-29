@@ -18,6 +18,7 @@
   let byHip = new Map();
   let lastSolve = null;
   let magLimit = 6;        // görüş alanına göre çizilen en sönük yıldız
+  let nameLimit = 2.6;     // adı yazılan en sönük yıldız
   let selected = null;     // kartı açık yıldız: gökyüzünde halkayla gösterilir
 
   // -------------------------------------------------------------- katalog
@@ -48,10 +49,21 @@
     return Math.max(1.4, Math.min(9, 5.2 - 0.62 * v));
   }
 
+  /**
+   * Telefonda aynı görüş alanı çok daha az piksele sığar ve gökyüzü kalabalıklaşır. Çizim sınırları ekranın
+   * uzun kenarına göre ölçeklenir: 900 pikselden kısa bir ekran, o kadar daha geniş bir bakış gibi süzülür.
+   */
+  function crowding() {
+    const el = $("#aladin");
+    return el ? Math.max(1, 900 / Math.max(el.clientWidth, el.clientHeight, 1)) : 1;
+  }
+
   /** Geniş bakışta yalnızca gözle görülebilecek kadar parlak yıldızlar; yakınlaştıkça hepsi
    * (kataloğun sönük yıldızları adı olanlar: Proxima Centauri, Barnard Yıldızı…). */
   function updateMagLimit(fov) {
+    fov *= crowding();
     magLimit = fov > 100 ? 5.0 : fov > 60 ? 5.6 : fov > 25 ? 6.3 : fov > 8 ? 9 : 99;
+    nameLimit = fov > 130 ? 1.6 : 2.6;   // yalnız telefonun geniş bakışında: en parlakların adı
   }
 
   /**
@@ -90,7 +102,7 @@
     ctx.arc(source.x, source.y, r, 0, 2 * Math.PI);
     ctx.fillStyle = col;
     ctx.fill();
-    if (s.name && (s.v ?? 9) < 2.6 && !s._nolabel) {
+    if (s.name && ((s.v ?? 9) < nameLimit || s === selected) && !s._nolabel) {
       ctx.font = "12px system-ui, sans-serif";
       ctx.fillStyle = "rgba(232,234,246,0.85)";
       ctx.fillText(s.name, source.x + r + 4, source.y + 4);
@@ -184,6 +196,7 @@
       aladin.setFoVRange(0.002, max);
       if (firstResize) { firstResize = false; aladin.setFoV(fov0); }
       else if (aladin.getFov()[0] > max + 0.01) aladin.setFoV(max);
+      updateMagLimit(longFov());   // kutu küçüldü ya da büyüdü: yıldız sınırı yeni boyuta göre
       if (sky) sky.redraw();
     };
     aladin.on("resizeChanged", () => setTimeout(fitBox, 50));
@@ -599,7 +612,17 @@
     if ($("#btn-gaia")) $("#btn-gaia").onclick = () => loadGaia(s.ra, s.dec, 30, $("#gaia-live"), s);
     body.dataset.gaia = s._origin === "gaia" ? String(s.gaia) : "";
     if (pending) body.insertAdjacentHTML("afterbegin", `<p class="note" id="gaia-detail-status">Gaia DR3'ten bu yıldızın tüm ölçümleri getiriliyor…</p>`);
-    if (!keepScroll) body.parentElement.scrollTop = 0;
+    if (!keepScroll) revealCard(goto);
+  }
+
+  /**
+   * Yeni kart panelin başından açılır. Telefonda gökyüzü üstte, kart altında ve sayfa bir bütün kayar:
+   * gökyüzü yeni bir yere döndüyse (hızlı düğme, arama, karttaki bağlantı) sayfa başa kayar, dönüş ve
+   * kartın başı birlikte görünür. Gökyüzüne dokunarak açılan kartta sayfa yerinde kalır.
+   */
+  function revealCard(moved) {
+    $("#panel").scrollTop = 0;
+    if (moved && scrollY > 0 && getComputedStyle($(".layout")).flexDirection === "column") window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // -------------------------------------------------------------- derin gök kartı
@@ -676,7 +699,7 @@
       </div>`;
     LichDeep.drawIcon($(".deep-icon", body), o);
     body.querySelectorAll("[data-deep]").forEach((a) => a.onclick = (e) => { e.preventDefault(); const h = LichDeep.byId(a.dataset.deep); if (h) showDeep(h); });
-    body.parentElement.scrollTop = 0;
+    revealCard(goto);
   }
 
   function showPoint(ra, dec) {
@@ -691,6 +714,7 @@
       <div class="muted">${hms(ra)} &nbsp; ${dms(dec)}</div>
       <p class="muted">Burada modellenmiş parlak yıldız yok. Gaia DR3'te ${D.fmt(r, 0)}″ yarıçap içinde aranıyor…</p>
       <div id="gaia-live"></div>`;
+    revealCard(false);
     loadGaia(ra, dec, r, $("#gaia-live"), null);
   }
 
@@ -834,7 +858,7 @@
       ${h ? `<p class="muted">Şu an (${esc(sky.place.name)}): ${h.alt > 0 ? `ufkun ${D.fmt(h.alt, 0)}° üstünde, ${sky.dirName(h.az)} yönünde` : "ufkun altında, şu an görünmüyor"}.</p>` : ""}
       ${top.length ? `<div class="section"><h3>En parlak yıldızları</h3><ul class="pick-list">${top.map((s, i) => `<li data-i="${i}">${esc(D.title(s))}<small>${esc([s.name ? s.desig : null, "V " + D.fmt(s.v, 2)].filter(Boolean).join(" · "))}</small></li>`).join("")}</ul></div>` : ""}`;
     body.querySelectorAll("li[data-i]").forEach((li) => li.onclick = () => showStar(top[+li.dataset.i]));
-    body.parentElement.scrollTop = 0;
+    revealCard(true);
   }
 
   /**
@@ -850,6 +874,12 @@
 
   function initSearch() {
     const input = $("#search-input"), list = $("#search-results");
+    const touch = matchMedia("(pointer: coarse)");
+    // dar çubukta uzun örnek listesi yarıda kesilmesin
+    const narrow = matchMedia("(max-width: 520px)"), full = input.placeholder;
+    const fit = () => (input.placeholder = narrow.matches ? "Ara: Vega, Andromeda, M42…" : full);
+    fit();
+    narrow.addEventListener ? narrow.addEventListener("change", fit) : narrow.addListener(fit);
     let hits = [], sel = 0, index = null;
     const getIndex = () => index || (index = LichSearch.build(searchItems()));
     const starHit = (s) => ({ kind: "star", star: s });
@@ -892,9 +922,11 @@
     function pick(h) {
       list.hidden = true;
       if (!h) return;
+      if (touch.matches) input.blur();               // telefonda klavye kapansın, gökyüzü görünsün
       if (h.coord) {
         belowHorizon(h.coord[0], h.coord[1]);
         aladin.gotoRaDec(h.coord[0], h.coord[1]); aladin.setFoV(2); showPoint(h.coord[0], h.coord[1]);
+        revealCard(true);
       } else if (h.kind === "con") showConstellation(h);
       else if (h.kind === "deep") showDeep(h.obj);
       else showStar(h.star);
@@ -1295,34 +1327,33 @@
       aladin.setFoV(Math.min(boxFov(MAX_FOV), Math.max(0.05, j.radius_deg * (j.source === "phobetor" ? 2.4 : 3))));
       const near = j.stars[0];
       if (near) showStar(byHip.get(near.hip) || near, { goto: false });
+      revealCard(true);   // telefonda sayfa aşağıdaysa gökyüzüne dön
     }
   }
 
   // -------------------------------------------------------------- başlat
   /**
-   * Yer ayarı: kayıtlı değer. Dar ekranda Yer ayarı ve Derin gök düğmesi üst çubuk yerine gökyüzünün
-   * köşesinde durur (çubuk telefonda bir satır daha uzamasın).
+   * Katman düğmeleri (Ufuk, Yer, Takımyıldızlar, Yıldızlar, Derin gök): masaüstünde üst çubukta, telefonda
+   * Katmanlar düğmesinin açtığı menüde. Menü dışına dokununca ya da Esc ile kapanır; içinde birkaç ayar
+   * art arda değiştirilebilir.
    */
-  function initGroundControl() {
-    const ctl = $("#ground-alpha"), label = ctl.closest("label"), slot = $("#ground-slot");
-    const deepLabel = $("#toggle-deep").closest("label");
-    ctl.value = Math.round(savedGround() * 100);
-    const narrow = matchMedia("(max-width: 860px)");
-    const place = () => {
-      if (narrow.matches) slot.append(label, deepLabel);
-      else {
-        $("#toggle-horizon").closest("label").after(label);
-        $("#toggle-stars").closest("label").after(deepLabel);
-      }
-      slot.hidden = !narrow.matches;
-    };
-    place();
-    narrow.addEventListener ? narrow.addEventListener("change", place) : narrow.addListener(place);
+  function initLayersMenu() {
+    const btn = $("#btn-layers"), box = $(".top-actions");
+    const set = (open) => { box.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); };
+    btn.onclick = () => set(!box.classList.contains("open"));
+    // yakalama aşamasında: gökyüzü dokunuşu kendi içinde durdursa da menü kapanır
+    document.addEventListener("pointerdown", (e) => {
+      if (box.classList.contains("open") && !e.target.closest("#layers, #btn-layers")) set(false);
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && box.classList.contains("open")) { set(false); btn.focus(); }
+    });
+    $("#ground-alpha").value = Math.round(savedGround() * 100);
   }
 
   async function main() {
     document.querySelectorAll(".deep-legend canvas[data-g]").forEach((c) => LichDeep.legendIcon(c, c.dataset.g));
-    initGroundControl();
+    initLayersMenu();
     initUpload();
     try {
       await Promise.all([loadCatalog(), loadConstellations()]);
