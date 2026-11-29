@@ -16,18 +16,27 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Paketleme ve yayın ayrı işlerde. Aynı işte deploy-pages, yarım saniye önce yüklenen github-pages paketini
+# bazen henüz listede bulamıyor ("No artifacts named github-pages"); yeniden çalıştırınca paket yeniden
+# yüklendiği için aynı yarış tekrarlanıyordu. Ayrı işte yayın, paketleme işi bitip yeni makine açıldıktan
+# sonra başlar; yine de takılırsa yalnız yayın işi yeniden çalıştırılır ve yüklenmiş paketi bulur.
 jobs:
-  deploy:
+  build:
     if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
