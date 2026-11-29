@@ -290,9 +290,12 @@
   function layer(ctx, v) {
     drawn = [];
     if (!ready || !state.on) return;
-    const lim = maxScore(v.fov), labLim = Math.min(lim - 2, lim > 14 ? 13 : lim);
+    // Telefonda aynı görüş alanı çok daha az piksele sığar: sınır, ekranın uzun kenarı 900 pikselden ne kadar
+    // kısaysa o kadar geniş bir bakışınki gibi seçilir; ad sayısı da ekranın alanıyla küçülür.
+    const crowd = Math.max(1, 900 / Math.max(v.w, v.h));
+    const lim = maxScore(v.fov * crowd), labLim = Math.min(lim - 2, lim > 14 ? 13 : lim);
     const cosR = Math.cos(Math.min(89, v.radius + 0.5) * R);
-    const maxDraw = 700, maxLabels = v.w * v.h > 9e5 ? 140 : 80;
+    const maxDraw = 700, maxLabels = v.w * v.h > 9e5 ? 140 : Math.round(Math.min(80, Math.max(16, (v.w * v.h) / 6500)));
     const boxes = [];
     let nLab = 0;
     ctx.save();

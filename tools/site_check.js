@@ -8,7 +8,9 @@
  * horizon and the see-through ground with its opacity slider, tries the
  * search (typos, Turkish names, constellations, galaxies, nebulae, pulsars, black holes), opens the Andromeda
  * Galaxy card from its symbol on the sky, zooms into M67, waits for Gaia DR3 stars, clicks
- * one, checks the generated star card, uploads a FITS image and checks the plate solution. From inside
+ * one, checks the generated star card, uploads a FITS image and checks the plate solution, then looks at the
+ * site on a phone (one-row top bar, layer switches in the Katmanlar menu, a quick button bringing the page
+ * back to the sky with the card right under it, and the landscape layout). From inside
  * the browser it also probes every external data service the static site depends on, so
  * a missing CORS header shows up here. Prints a report; exits 1 if a core step fails.
  */
@@ -336,6 +338,73 @@ async function dumpShot(page, name, { full = false } = {}) {
     });
     await page.waitForTimeout(6000);
     await dumpShot(page, "readme_card", { full: true });
+  }
+
+  log("\n== phone (390×664 portrait, then 844×390 landscape)");
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const ph = await ctx.newPage();
+    ph.on("pageerror", (e) => consoleErrors.push("phone pageerror: " + e.message));
+    if (flags["aladin-local"]) {
+      await ph.route(/^https:\/\/cdn\.jsdelivr\.net\/npm\/aladin-lite@[^/]+\/dist\/aladin\.js$/,
+        (r) => r.fulfill({ path: flags["aladin-local"], contentType: "application/javascript" }));
+    }
+    await ph.goto(url, { waitUntil: "domcontentloaded" });
+    await ph.waitForFunction(() => window.lichspec && window.lichspec.aladin, null, { timeout: 45000 })
+      .catch(() => failures.push("phone: sky did not initialise"));
+    await ph.waitForTimeout(4000);
+    const m = await ph.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const shown = (sel) => document.querySelector(sel).getClientRects().length > 0;
+      return {
+        W: innerWidth, H: innerHeight, pageW: document.documentElement.scrollWidth, topbar: r(".topbar").height, sky: r(".sky-wrap").height,
+        searchFont: parseFloat(getComputedStyle(document.querySelector("#search-input")).fontSize),
+        layersButton: shown("#btn-layers"), layersShown: shown("#layers"),
+      };
+    });
+    log("portrait:", JSON.stringify(m));
+    if (m.pageW > m.W) failures.push(`phone: the page is wider than the screen (${m.pageW} > ${m.W})`);
+    if (m.topbar > 64) failures.push(`phone: the top bar is ${m.topbar}px tall`);
+    if (m.sky < 0.55 * m.H) failures.push(`phone: the sky is only ${m.sky}px of ${m.H}`);
+    if (m.searchFont < 16) failures.push(`phone: search text is ${m.searchFont}px, iOS zooms the page in on focus`);
+    if (!m.layersButton || m.layersShown) failures.push("phone: the layer switches are not behind the Katmanlar button");
+    await ph.tap("#btn-layers");
+    await ph.waitForTimeout(300);
+    const rows = await ph.evaluate(() => [...document.querySelectorAll("#layers .toggle")].map((l) => Math.round(l.getBoundingClientRect().height)));
+    log("Katmanlar menu rows:", rows.join(", "));
+    if (rows.length !== 5 || rows.some((h) => h < 40)) failures.push("phone: the Katmanlar menu did not open with five touch-sized rows");
+    await ph.tap("#toggle-lines");
+    if (await ph.evaluate(() => document.querySelector("#toggle-lines").checked)) failures.push("phone: the constellation switch in the menu did not respond");
+    await ph.tap("#toggle-lines");
+    await ph.tap("#place-name");
+    await ph.waitForTimeout(200);
+    if (await ph.evaluate(() => document.querySelector(".top-actions").classList.contains("open"))) failures.push("phone: the Katmanlar menu stayed open after a tap outside it");
+    // further down the page, a quick button: the page goes back up to the sky and the card starts right under it
+    await ph.evaluate(() => window.scrollTo(0, 500));
+    await ph.tap('[data-goto="Sirius"]');
+    await ph.waitForTimeout(1500);
+    const after = await ph.evaluate(() => {
+      const h = document.querySelector(".star-head h2");
+      return { scroll: Math.round(scrollY), head: h ? [h.textContent, Math.round(h.getBoundingClientRect().top)] : null };
+    });
+    log("after the Sirius button:", JSON.stringify(after));
+    if (after.scroll > 2 || !after.head || after.head[0] !== "Sirius" || after.head[1] > m.H - 40) {
+      failures.push(`phone: the Sirius card did not open under the sky (page scroll ${after.scroll}, card title ${JSON.stringify(after.head)})`);
+    }
+    if (flags["dump-shots"]) await dumpShot(ph, "phone_sirius", { full: true });
+    // landscape: the sky beside the card, the page itself does not scroll
+    await ph.setViewportSize({ width: 844, height: 390 });
+    await ph.waitForTimeout(1500);
+    const land = await ph.evaluate(() => {
+      const s = document.querySelector(".sky-wrap").getBoundingClientRect();
+      return { W: innerWidth, H: innerHeight, skyW: Math.round(s.width), skyH: Math.round(s.height), pageW: document.documentElement.scrollWidth, pageH: document.documentElement.scrollHeight };
+    });
+    log("landscape:", JSON.stringify(land));
+    if (land.skyW < 0.5 * land.W || land.skyH < land.H - 70 || land.pageH > land.H + 1 || land.pageW > land.W) {
+      failures.push(`phone landscape: sky ${land.skyW}×${land.skyH} on a ${land.W}×${land.H} screen, page ${land.pageW}×${land.pageH}`);
+    }
+    if (flags["dump-shots"]) await dumpShot(ph, "phone_landscape", { full: true });
+    await ctx.close();
   }
 
   log("\n== console errors (" + consoleErrors.length + ")");

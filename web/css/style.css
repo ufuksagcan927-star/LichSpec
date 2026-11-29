@@ -32,7 +32,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .brand { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 650; font-size: 17px; }
 .brand small { color: var(--muted); font-weight: 400; font-size: 13px; }
-.search { position: relative; flex: 1 1 280px; max-width: 460px; }
+.search { position: relative; flex: 1 1 200px; max-width: 460px; }
 .search input {
   width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--bg); color: var(--text); font: inherit;
@@ -46,19 +46,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .search-results li { padding: 6px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
 .search-results li:hover, .search-results li[aria-selected="true"] { background: var(--bg-3); }
 .search-results small { color: var(--muted); }
-.top-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.top-actions { position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* katman düğmeleri: masaüstünde üst çubukta yan yana, telefonda Katmanlar menüsünde */
+.layers { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.layers-btn, .ico { display: none; }
 select {
   background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font: inherit;
 }
 .toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); white-space: nowrap; }
 .toggle.ground input { width: 72px; margin: 0; accent-color: var(--violet); cursor: pointer; }
 .toggle.ground.off { opacity: .45; }
-/* dar ekranda Yer ayarı üst çubuk yerine gökyüzünün sağ üst köşesinde (app.js taşır) */
-.ground-chip {
-  position: absolute; right: 8px; top: 8px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
-  background: #0b0d17cc; border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font-size: 12px;
-}
-.ground-chip[hidden] { display: none; }
 .btn { border: 1px solid var(--line); background: var(--bg-3); border-radius: 8px; padding: 8px 14px; }
 .btn.primary { background: linear-gradient(90deg, var(--violet), var(--pink)); border: 0; color: #fff; font-weight: 600; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -230,22 +227,76 @@ dialog.upload::backdrop { background: #05060cb3; }
 .solve-list li.head:hover { background: none; }
 .solve-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 
-@media (max-width: 860px) {
-  .topbar { gap: 6px 8px; padding: 6px 12px 8px; }
-  .brand { font-size: 16px; }
+/* ---------- tablet ve telefon ---------- */
+/* Üst çubuk tek satıra sığmayınca: katman düğmeleri Katmanlar menüsünde, fotoğraf yükleme simge düğmesi. */
+@media (max-width: 1100px), (orientation: landscape) and (max-height: 500px) {
+  .topbar { position: sticky; top: 0; z-index: 40; flex-wrap: nowrap; gap: 8px; padding: 6px 10px; }
+  .brand { flex: none; gap: 6px; font-size: 16px; }
+  .search { flex: 1 1 auto; min-width: 0; max-width: 560px; }
+  .search input { height: 40px; padding: 0 10px; font-size: 16px; text-overflow: ellipsis; }   /* 16 pikselden küçük yazıda iOS odakta sayfayı büyütür */
+  .search-results { max-height: min(300px, 45vh); }
+  .search-results li { padding: 10px; }
+  .top-actions { flex: none; gap: 6px; flex-wrap: nowrap; margin-left: auto; }
+  .top-actions .btn { width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .ico { display: block; }
+  .btn-text { display: none; }
+  .layers-btn[aria-expanded="true"] { border-color: var(--violet); background: #7a4dff40; }
+  .layers {
+    display: none; position: absolute; right: 0; top: calc(100% + 12px); z-index: 60;
+    flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 0; width: 248px; padding: 6px;
+    background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px #000b;
+  }
+  .top-actions.open .layers { display: flex; }
+  .layers .toggle { min-height: 44px; padding: 0 10px; gap: 12px; border-radius: 8px; font-size: 15px; color: var(--text); }
+  .layers .toggle:active { background: var(--bg-3); }
+  .layers input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--violet); }
+  .layers .toggle.ground { justify-content: space-between; }
+  .layers .toggle.ground input { width: 150px; }
+  /* dar gökyüzünde ortadaki durum yazıları yer kutusunun üstüne binmesin: soldan alt alta */
+  .sky-status, .gaia-status { left: 12px; transform: none; text-align: left; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+  .sky-status { top: 46px; }
+  .gaia-status { top: 78px; }
+}
+
+/* Telefon (dik ya da yatay) ve dar pencere: gökyüzünün üstünde yalnızca yer ve saat kalır, dokunma payları büyür. */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .brand small { display: none; }
-  .search { flex: 1 1 100%; max-width: none; order: 3; }
-  .search input { padding: 6px 10px; }
-  .top-actions { gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
-  .toggle { font-size: 12px; gap: 4px; }
-  .toggle.ground input { width: 56px; }
+  .search { max-width: none; }
   .place-chip { left: 8px; top: 8px; }
-  .btn { padding: 6px 10px; }
-  .sky-status { display: none; }
-  .gaia-status { top: auto; bottom: 52px; max-width: calc(100% - 24px); }
-  .layout { flex-direction: column; }
-  .sky-wrap { flex: none; height: 58vh; }
-  .panel { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+  .place-chip button { padding: 4px 10px; }
+  .sky-status, .legend, .gaia-status.hint { display: none; }
+  .gaia-status { top: auto; bottom: 8px; left: 8px; max-width: calc(100% - 16px); white-space: nowrap; }
+  #panel-body { padding: 14px 16px 24px; }
+  .credits { padding: 12px 16px 16px; }
+  .quick button { padding: 7px 14px; }
+  .pick-list li { padding: 9px 8px; }
+  dialog.upload { width: calc(100vw - 16px); max-width: none; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .upload-head { padding: 8px 8px 8px 16px; }
+  .upload-head .icon { width: 40px; height: 40px; }
+  .drop { margin: 12px; padding: 20px 12px; }
+  .upload-status { margin: 0 12px 12px; }
+  #solve-result { padding: 0 12px 12px; }
+}
+
+/* dar telefonda arama kutusuna yer: yalnız logo */
+@media (max-width: 430px) {
+  .brand span { display: none; }
+}
+
+/* Dik telefon ve dar pencere: gökyüzü üstte, kart altında. Sayfa bir bütün olarak kayar, üst çubuk yerinde
+   kalır; kartın başı gökyüzünün altından görünür. */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 501px) {
+  html, body { height: auto; min-height: 100%; }
+  .layout { flex: none; flex-direction: column; }
+  .sky-wrap { flex: none; height: 64vh; height: 64svh; min-height: 260px; }
+  .panel { width: auto; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
   .solve-grid { grid-template-columns: 1fr; }
-  .legend { display: none; }
+  .solve-list { max-height: none; overflow: visible; }   /* pencere bir bütün kayar, içte ikinci kaydırma yok */
+}
+
+/* Yatay telefon: gökyüzü solda, kart sağda kendi içinde kayar; sayfa kaymaz. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { height: 100vh; height: 100dvh; }
+  .panel { width: min(42vw, 340px); }
+  .solve-list { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); }
 }
