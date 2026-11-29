@@ -240,9 +240,9 @@
     let { session } = await init(onStatus);
     const { W, H } = img;
     const t0 = performance.now();
-    const { L, sat } = luminance(img);
-    const back = background(L, W, H);
-    const x = normalize(L, back, W, H);
+    const { L: lum, sat } = luminance(img);         // L adı çeviri işlevinin (L("Türkçe", "English"))
+    const back = background(lum, W, H);
+    const x = normalize(lum, back, W, H);
     const heat = new Float32Array(W * H), ox = new Float32Array(W * H), oy = new Float32Array(W * H);
     const strips = [];
     for (let y = 0; y < H; y += STRIP) strips.push(y);
@@ -292,12 +292,12 @@
         const yy = y + dy, xq = xx + dx;
         if (yy < 0 || yy >= H || xq < 0 || xq >= W) continue;
         const q = yy * W + xq;
-        flux += L[q] - back.bg[q];
+        flux += lum[q] - back.bg[q];
         s |= sat[q];
       }
       det.push({ x: xx + ox[o], y: y + oy[o], score: h, flux, sat: !!s });
     }
-    const out = measureSaturated(det, L, sat, back.bg, W, H);
+    const out = measureSaturated(det, lum, sat, back.bg, W, H);
     out.sort((a, b) => b.flux - a.flux);
     return { det: out, backend, ms: Math.round(performance.now() - t0), threshold: THRESHOLD, noise: back.noise };
   }
