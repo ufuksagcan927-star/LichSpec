@@ -14,6 +14,7 @@
  */
 (function (global) {
   "use strict";
+  const { L, EN, locale } = global.LichI18n;
   const R = Math.PI / 180;
   const LY_PER_PC = 3.26156;
   const L_SUN = 3.828e33;          // erg/s
@@ -21,15 +22,15 @@
 
   // ---------------------------------------------------------------- türler
   const TYPE = {
-    G: "Galaksi", GPair: "Galaksi çifti", GTrpl: "Galaksi üçlüsü", GGroup: "Galaksi grubu",
-    OCl: "Açık yıldız kümesi", GCl: "Küresel yıldız kümesi", "Cl+N": "Bulutsulu yıldız kümesi", "*Ass": "Yıldız birliği",
-    PN: "Gezegenimsi bulutsu", HII: "HII bölgesi (salma bulutsusu)", EmN: "Salma bulutsusu", RfN: "Yansıma bulutsusu",
-    Neb: "Bulutsu", SNR: "Süpernova kalıntısı", DrkN: "Karanlık bulutsu", "*": "Yıldız", "**": "Çift yıldız",
-    Ast: "Yıldız öbeği (asterizm)",
+    G: L("Galaksi", "Galaxy"), GPair: L("Galaksi çifti", "Galaxy pair"), GTrpl: L("Galaksi üçlüsü", "Galaxy triplet"), GGroup: L("Galaksi grubu", "Galaxy group"),
+    OCl: L("Açık yıldız kümesi", "Open star cluster"), GCl: L("Küresel yıldız kümesi", "Globular star cluster"), "Cl+N": L("Bulutsulu yıldız kümesi", "Star cluster with nebula"), "*Ass": L("Yıldız birliği", "Stellar association"),
+    PN: L("Gezegenimsi bulutsu", "Planetary nebula"), HII: L("HII bölgesi (salma bulutsusu)", "HII region (emission nebula)"), EmN: L("Salma bulutsusu", "Emission nebula"), RfN: L("Yansıma bulutsusu", "Reflection nebula"),
+    Neb: L("Bulutsu", "Nebula"), SNR: L("Süpernova kalıntısı", "Supernova remnant"), DrkN: L("Karanlık bulutsu", "Dark nebula"), "*": L("Yıldız", "Star"), "**": L("Çift yıldız", "Double star"),
+    Ast: L("Yıldız öbeği (asterizm)", "Asterism"),
   };
   const KIND = {
-    bh: "Kara delik", smbh: "Süper kütleli kara delik", psr: "Pulsar (nötron yıldızı)", mag: "Magnetar (nötron yıldızı)",
-    ns: "Nötron yıldızı", merger: "Nötron yıldızı birleşmesi",
+    bh: L("Kara delik", "Black hole"), smbh: L("Süper kütleli kara delik", "Supermassive black hole"), psr: L("Pulsar (nötron yıldızı)", "Pulsar (neutron star)"),
+    mag: L("Magnetar (nötron yıldızı)", "Magnetar (neutron star)"), ns: L("Nötron yıldızı", "Neutron star"), merger: L("Nötron yıldızı birleşmesi", "Neutron star merger"),
   };
   /** Simge ve renk grubu. */
   function group(o) {
@@ -51,15 +52,16 @@
     merger: "255,215,90",
   };
   const GROUP_NAME = {
-    gal: "galaksi", ocl: "açık küme", gcl: "küresel küme", pn: "gezegenimsi bulutsu", neb: "salma bulutsusu / HII bölgesi",
-    rfn: "yansıma bulutsusu", snr: "süpernova kalıntısı", drk: "karanlık bulutsu", bh: "kara delik", smbh: "süper kütleli kara delik",
-    psr: "pulsar / nötron yıldızı", mag: "magnetar", merger: "nötron yıldızı birleşmesi",
+    gal: L("galaksi", "galaxy"), ocl: L("açık küme", "open cluster"), gcl: L("küresel küme", "globular cluster"), pn: L("gezegenimsi bulutsu", "planetary nebula"),
+    neb: L("salma bulutsusu / HII bölgesi", "emission nebula / HII region"), rfn: L("yansıma bulutsusu", "reflection nebula"), snr: L("süpernova kalıntısı", "supernova remnant"),
+    drk: L("karanlık bulutsu", "dark nebula"), bh: L("kara delik", "black hole"), smbh: L("süper kütleli kara delik", "supermassive black hole"),
+    psr: L("pulsar / nötron yıldızı", "pulsar / neutron star"), mag: "magnetar", merger: L("nötron yıldızı birleşmesi", "neutron star merger"),
   };
 
   const SHORT = {
-    gal: "galaksi", ocl: "açık küme", gcl: "küresel küme", pn: "gezegenimsi bulutsu", neb: "bulutsu", rfn: "yansıma bulutsusu",
-    snr: "süpernova kalıntısı", drk: "karanlık bulutsu", bh: "kara delik", smbh: "kara delik", psr: "pulsar", mag: "magnetar",
-    ns: "nötron yıldızı", merger: "birleşme",
+    gal: L("galaksi", "galaxy"), ocl: L("açık küme", "open cluster"), gcl: L("küresel küme", "globular cluster"), pn: L("gezegenimsi bulutsu", "planetary nebula"),
+    neb: L("bulutsu", "nebula"), rfn: L("yansıma bulutsusu", "reflection nebula"), snr: L("süpernova kalıntısı", "supernova remnant"), drk: L("karanlık bulutsu", "dark nebula"),
+    bh: L("kara delik", "black hole"), smbh: L("kara delik", "black hole"), psr: "pulsar", mag: "magnetar", ns: L("nötron yıldızı", "neutron star"), merger: L("birleşme", "merger"),
   };
   /** Listelerdeki kısa tür adı. */
   const shortKind = (o) => SHORT[o.kind === "compact" ? o.k : o._g] || o._g;
@@ -99,20 +101,30 @@
   }
   const maxScore = (fov) => (fov > 100 ? 2.6 : fov > 60 ? 4 : fov > 35 ? 7 : fov > 18 ? 9 : fov > 9 ? 11 : fov > 4 ? 13 : fov > 1.5 ? 15 : 99);
 
-  function title(o) {
-    if (o.kind === "compact") return o.tr || o.id;
-    return o.tr || (o.M ? `M${o.M}` : shortId(o.id));
+  /**
+   * Cismin seçili dildeki adı: Türkçede Türkçe adı, İngilizcede elle seçilmiş başlığı (ent; "" ise yok) ya da
+   * OpenNGC'nin ilk yaygın adı; yoksa null.
+   */
+  function nameOf(o) {
+    if (o.kind === "compact") return (EN ? o.en : o.tr) || null;
+    if (!EN) return o.tr || null;
+    return (o.ent !== undefined ? o.ent : o.en && o.en[0]) || null;
   }
-  /** Gökyüzünde yazılan kısa ad. */
+  function title(o) {
+    if (o.kind === "compact") return nameOf(o) || o.id;
+    return nameOf(o) || (o.M ? `M${o.M}` : shortId(o.id));
+  }
+  /** Gökyüzünde yazılan kısa ad. İngilizcede de yalnızca Türkçe adı olan ünlüler ve Messier'ler adıyla yazılır. */
   function label(o) {
-    if (o.kind === "compact") return o.tr && o.tr.length <= 22 ? o.tr : o.id.replace(/^PSR /, "");
-    if (o.M) return o.tr && o.tr.length <= 18 ? (o.tr.startsWith(`M${o.M}`) ? o.tr : `M${o.M} ${o.tr}`) : `M${o.M}`;
-    if (o.tr && o.tr.length <= 24) return o.tr;
+    if (o.kind === "compact") { const n = nameOf(o); return n && n.length <= 22 ? n : o.id.replace(/^PSR /, ""); }
+    const n = EN ? (o.tr || o.M ? nameOf(o) : null) : o.tr;
+    if (o.M) return n && n.length <= 18 ? (n.startsWith(`M${o.M}`) ? n : `M${o.M} ${n}`) : `M${o.M}`;
+    if (n && n.length <= 24) return n;
     return shortId(o.id);
   }
   /** Kartın başlığı dışındaki katalog adları. */
   function catalogIds(o) {
-    if (o.kind === "compact") return [o.tr ? o.id : null].filter(Boolean);
+    if (o.kind === "compact") return [title(o) !== o.id ? o.id : null].filter(Boolean);
     const ids = [o.M ? `M${o.M}` : null, shortId(o.id), ...(o.ngc || []), ...(o.ic || []), o.C ? `C ${o.C}` : null, ...(o.ids || [])];
     const t = title(o), seen = new Set();
     return ids.filter((x) => x && x !== t && !seen.has(x) && seen.add(x));
@@ -369,18 +381,19 @@
 
   // ---------------------------------------------------------------- arama
   const TYPE_WORDS = {
-    gal: ["galaksi", "gökada", "galaxy"], ocl: ["açık küme", "yıldız kümesi"], gcl: ["küresel küme", "yıldız kümesi"],
-    pn: ["gezegenimsi bulutsu", "bulutsu", "nebula"], neb: ["bulutsu", "nebula"], rfn: ["bulutsu", "nebula"],
-    snr: ["süpernova kalıntısı", "süpernova", "bulutsu"], drk: ["karanlık bulutsu", "bulutsu"],
-    bh: ["kara delik", "black hole"], smbh: ["kara delik", "süper kütleli kara delik", "black hole"],
+    gal: ["galaksi", "gökada", "galaxy"], ocl: ["açık küme", "yıldız kümesi", "open cluster", "star cluster"],
+    gcl: ["küresel küme", "yıldız kümesi", "globular cluster", "star cluster"],
+    pn: ["gezegenimsi bulutsu", "bulutsu", "planetary nebula", "nebula"], neb: ["bulutsu", "nebula"], rfn: ["bulutsu", "reflection nebula", "nebula"],
+    snr: ["süpernova kalıntısı", "süpernova", "bulutsu", "supernova remnant", "supernova", "nebula"], drk: ["karanlık bulutsu", "bulutsu", "dark nebula", "nebula"],
+    bh: ["kara delik", "black hole"], smbh: ["kara delik", "süper kütleli kara delik", "black hole", "supermassive black hole"],
     psr: ["pulsar", "nötron yıldızı", "neutron star"], ns: ["nötron yıldızı", "neutron star"], mag: ["magnetar", "nötron yıldızı", "neutron star"],
-    merger: ["nötron yıldızı", "kilonova"],
+    merger: ["nötron yıldızı", "kilonova", "neutron star merger"],
   };
   function searchItems() {
     if (!ready) return [];
     const items = [];
     for (const o of DSO) {
-      const keys = [o.tr, ...(o.en || []), shortId(o.id), ...(o.ngc || []), ...(o.ic || [])];
+      const keys = [o.tr, o.ent, ...(o.en || []), shortId(o.id), ...(o.ngc || []), ...(o.ic || [])];
       if (o.M) keys.push(`M${o.M}`, `Messier ${o.M}`);
       if (o.C) keys.push(`C ${o.C}`, `Caldwell ${o.C}`);
       for (const x of o.ids || []) {
@@ -400,7 +413,7 @@
       items.push({ kind: "deep", obj: o, keys: keys.filter(Boolean), rank });
     }
     for (const o of COMPACT) {
-      const keys = [o.id, o.tr, ...(o.alias || [])];
+      const keys = [o.id, o.tr, o.en, ...(o.alias || []), ...(o.tr_alias || [])];
       if (o.note || o.k === "smbh") keys.push(...TYPE_WORDS[o.k === "ns" ? "ns" : o._g]);
       if (o.id.startsWith("PSR ")) keys.push(o.id.slice(4));
       const rank = o.note || o.k === "smbh" ? 8 : o.k === "bh" ? (o.cand ? -4 : 1) : o.k === "mag" ? 0 : -9;
@@ -410,10 +423,10 @@
   }
 
   // ---------------------------------------------------------------- biçim
-  const fmt = (x, nd = 1) => (x == null || !isFinite(x) ? "—" : Number(x).toLocaleString("tr-TR", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
+  const fmt = (x, nd = 1) => (x == null || !isFinite(x) ? "—" : Number(x).toLocaleString(locale, { minimumFractionDigits: nd, maximumFractionDigits: nd }));
   /** n anlamlı basamağa yuvarla. */
   const sig = (x, n = 3) => (x === 0 || !isFinite(x) ? x : +x.toPrecision(n));
-  const fmtSig = (x, n = 3) => sig(x, n).toLocaleString("tr-TR", { maximumFractionDigits: 6 });
+  const fmtSig = (x, n = 3) => sig(x, n).toLocaleString(locale, { maximumFractionDigits: 6 });
   const SUPS = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
   function sci(x, n = 2) {
     if (x == null || !isFinite(x)) return "—";
@@ -423,27 +436,30 @@
     const m = x / 10 ** e;
     return `${fmt(m, n - 1)} × 10${String(e).replace(/./g, (c) => SUPS[c])}`;
   }
+  const LY = L(" ışık yılı", " light years");
   function fmtLy(ly) {
-    if (ly >= 1e9) return `${fmtSig(ly / 1e9, 3)} milyar ışık yılı`;
-    if (ly >= 1e6) return `${fmtSig(ly / 1e6, 3)} milyon ışık yılı`;
-    if (ly >= 1e4) return `${fmtSig(ly, 3)} ışık yılı`;
-    return `${fmtSig(ly, ly < 100 ? 2 : 3)} ışık yılı`;
+    if (ly >= 1e9) return `${fmtSig(ly / 1e9, 3)} ${L("milyar", "billion")}${LY}`;
+    if (ly >= 1e6) return `${fmtSig(ly / 1e6, 3)} ${L("milyon", "million")}${LY}`;
+    if (ly >= 1e4) return `${fmtSig(ly, 3)}${LY}`;
+    return `${fmtSig(ly, ly < 100 ? 2 : 3)}${LY}`;
   }
+  /** Artı-eksi payı için birimsiz uzaklık: "± 30". */
+  const lyBare = (ly) => fmtLy(ly).replace(LY, "");
   function fmtYears(y) {
-    if (y >= 1e9) return `${fmtSig(y / 1e9, 3)} milyar yıl`;
-    if (y >= 1e6) return `${fmtSig(y / 1e6, 3)} milyon yıl`;
-    if (y >= 1e3) return `${fmtSig(y / 1e3, 3)} bin yıl`;
-    return `${fmtSig(y, 3)} yıl`;
+    if (y >= 1e9) return `${fmtSig(y / 1e9, 3)} ${L("milyar yıl", "billion years")}`;
+    if (y >= 1e6) return `${fmtSig(y / 1e6, 3)} ${L("milyon yıl", "million years")}`;
+    if (y >= 1e3) return `${fmtSig(y / 1e3, 3)} ${L("bin yıl", "thousand years")}`;
+    return `${fmtSig(y, 3)} ${L("yıl", "years")}`;
   }
   function fmtMass(m) {
-    if (m >= 1e9) return `${fmtSig(m / 1e9, 3)} milyar`;
-    if (m >= 1e6) return `${fmtSig(m / 1e6, 3)} milyon`;
+    if (m >= 1e9) return `${fmtSig(m / 1e9, 3)} ${L("milyar", "billion")}`;
+    if (m >= 1e6) return `${fmtSig(m / 1e6, 3)} ${L("milyon", "million")}`;
     return fmtSig(m, m >= 100 ? 3 : 3);
   }
   /** Schwarzschild yarıçapı: "≈ 63 km", "≈ 12,7 milyon km (0,085 AU)", "≈ 130 AU (Güneş–Dünya uzaklığının 130 katı)". */
   function fmtHorizon(d) {
-    if (d.rs_au >= 0.5) return `≈ ${fmtSig(d.rs_au, 2)} AU (Güneş–Dünya uzaklığının ${fmtSig(d.rs_au, 2)} katı)`;
-    if (d.rs_km >= 1e6) return `≈ ${fmtSig(d.rs_km / 1e6, 3)} milyon km (${fmtSig(d.rs_au, 2)} AU)`;
+    if (d.rs_au >= 0.5) return `≈ ${fmtSig(d.rs_au, 2)} AU (${L(`Güneş–Dünya uzaklığının ${fmtSig(d.rs_au, 2)} katı`, `${fmtSig(d.rs_au, 2)} times the Sun–Earth distance`)})`;
+    if (d.rs_km >= 1e6) return `≈ ${fmtSig(d.rs_km / 1e6, 3)} ${L("milyon", "million")} km (${fmtSig(d.rs_au, 2)} AU)`;
     return `≈ ${fmtSig(d.rs_km, 2)} km`;
   }
   function fmtAngle(arcmin) {
@@ -451,61 +467,99 @@
     if (arcmin >= 1) return `${fmtSig(arcmin, 3)}′`;
     return `${fmtSig(arcmin * 60, 3)}″`;
   }
+  /** Künyelerdeki Türkçe açıklamaların İngilizcesi (katalog künyeleri Türkçe açıklamalı yazılı). */
+  const SRC_EN = [
+    [/ vd\./g, " et al."], [/İşbirliği/g, "Collaboration"], [/Pulsar Kataloğu/g, "Pulsar Catalogue"], [/Magnetar Kataloğu/g, "Magnetar Catalog"],
+    [/\(2010 baskısı\)/g, "(2010 edition)"], [/Gaia DR3 açık kümeleri/g, "Gaia DR3 open clusters"], [/Gaia DR2 açık kümeleri/g, "Gaia DR2 open clusters"],
+    [/küresel küme uzaklık ve kütleleri/g, "globular cluster distances and masses"], [/\(küresel kümeler\)/g, "(globular clusters)"],
+    [/Gaia EDR3 merkez yıldız paralaksı/g, "Gaia EDR3 parallaxes of the central stars"], [/yakın galaksiler kataloğu/g, "catalogue of nearby galaxies"],
+    [/Samanyolu süpernova kalıntıları/g, "Milky Way supernova remnants"], [/karanlık bulutsular/g, "dark nebulae"], [/HII bölgeleri/g, "HII regions"],
+    [/takımyıldız sınırları/g, "constellation boundaries"], [/kırmızıya kaymadan Hubble yasasıyla/g, "from the redshift with Hubble's law"], [/, tahmini/g, ", estimated"],
+    [/Büyük Macellan Bulutu: 49,59 kpc/g, "Large Magellanic Cloud: 49.59 kpc"], [/Küçük Macellan Bulutu: 62,44 kpc/g, "Small Magellanic Cloud: 62.44 kpc"],
+    [/Orion Bulutsusu, VLBA paralaksı/g, "Orion Nebula, VLBA parallax"], [/Orion B molekül bulutu/g, "Orion B molecular cloud"],
+    [/\(Yengeç Bulutsusu\)/g, "(Crab Nebula)"], [/Kuğu Halkası \/ Peçe Bulutsusu/g, "Cygnus Loop / Veil Nebula"],
+    [/Kuzey Amerika ve Pelikan bulutsuları/g, "North America and Pelican nebulae"], [/\(Karina Bulutsusu\)/g, "(Carina Nebula)"],
+    [/Kaliforniya molekül bulutu/g, "California molecular cloud"], [/\(uzaklık\)/g, "(distance)"],
+    [/\(kütle Hβ çizgi genişliğinden, belirsizliği büyük\)/g, "(mass from the Hβ line width, large uncertainty)"],
+  ];
+  /** Künye metni seçili dilde. */
+  const cite = (t) => (EN && t ? SRC_EN.reduce((x, [re, to]) => x.replace(re, to), String(t)) : t);
+
   /** Kaynak anahtarı → kısa ad ve tam künye. */
   function source(key) {
-    const full = SOURCES[key] || key || "";
-    if (key === "hubble") return { short: "Hubble yasasıyla tahmin", full };
-    if (key === "lit") return { short: "yayın", full };
+    const full = cite(SOURCES[key] || key || "");
+    if (key === "hubble") return { short: L("Hubble yasasıyla tahmin", "estimated with Hubble's law"), full };
+    if (key === "lit") return { short: L("yayın", "publication"), full };
     const short = full.split(/,| \(/)[0];
     return { short, full };
   }
 
+  // [Hubble türü, anahtar (Draugr'un galaksi türü açıklaması için), ad]
   const HUBBLE = [
-    [/^dE|^dSph|^dS0/, "cüce eliptik / küresel galaksi"], [/^E/, "eliptik galaksi"], [/^S0|^SA0|^SB0|^SAB0/, "mercimek (lentiküler) galaksi"],
-    [/^SB[abcd]|^SBm/, "çubuklu sarmal galaksi"], [/^SAB/, "zayıf çubuklu sarmal galaksi"], [/^S[abcd]|^SA[abcd]/, "sarmal galaksi"],
-    [/^Sm|^SAm/, "Macellan türü sarmal galaksi"], [/^I|^Im|^IB|^IAB|^dIrr/, "düzensiz galaksi"],
+    [/^dE|^dSph|^dS0/, "dwarf", L("cüce eliptik / küresel galaksi", "dwarf elliptical / spheroidal galaxy")], [/^E/, "elliptical", L("eliptik galaksi", "elliptical galaxy")],
+    [/^S0|^SA0|^SB0|^SAB0/, "lenticular", L("mercimek (lentiküler) galaksi", "lenticular galaxy")], [/^SB[abcd]|^SBm/, "barred", L("çubuklu sarmal galaksi", "barred spiral galaxy")],
+    [/^SAB/, "weakbar", L("zayıf çubuklu sarmal galaksi", "weakly barred spiral galaxy")], [/^S[abcd]|^SA[abcd]/, "spiral", L("sarmal galaksi", "spiral galaxy")],
+    [/^Sm|^SAm/, "magellanic", L("Macellan türü sarmal galaksi", "Magellanic spiral galaxy")], [/^I|^Im|^IB|^IAB|^dIrr/, "irregular", L("düzensiz galaksi", "irregular galaxy")],
   ];
-  function hubbleName(h) {
+  function hubbleType(h) {
     if (!h) return null;
-    for (const [re, n] of HUBBLE) if (re.test(h)) return n;
+    for (const [re, key, name] of HUBBLE) if (re.test(h)) return { key, name };
     return null;
   }
+  const UNSURE = L(" (belirsiz)", " (uncertain)");
   const BINCOMP = {
-    MS: "anakol yıldızı", NS: "nötron yıldızı", CO: "karbon-oksijen beyaz cüce", ONeMg: "oksijen-neon-magnezyum beyaz cüce",
-    He: "helyum beyaz cüce", UL: "çok hafif bir yoldaş (≲ 0,08 Güneş kütlesi) ya da gezegen",
-    HeT: "helyum beyaz cüce (üçlü sistem)", ULT: "çok hafif yoldaş (üçlü sistem)",
+    MS: L("anakol yıldızı", "main-sequence star"), NS: L("nötron yıldızı", "neutron star"), CO: L("karbon-oksijen beyaz cüce", "carbon-oxygen white dwarf"),
+    ONeMg: L("oksijen-neon-magnezyum beyaz cüce", "oxygen-neon-magnesium white dwarf"), He: L("helyum beyaz cüce", "helium white dwarf"),
+    UL: L("çok hafif bir yoldaş (≲ 0,08 Güneş kütlesi) ya da gezegen", "a very light companion (≲ 0.08 solar masses) or a planet"),
+    HeT: L("helyum beyaz cüce (üçlü sistem)", "helium white dwarf (triple system)"), ULT: L("çok hafif yoldaş (üçlü sistem)", "very light companion (triple system)"),
   };
   function companion(c) {
     if (!c) return null;
     const parts = c.split(",").map((x) => {
       const unsure = /\(\?\)/.test(x), k = x.replace(/\(\?\)/, "").trim();
-      return BINCOMP[k] ? BINCOMP[k] + (unsure ? " (belirsiz)" : "") : null;
+      return BINCOMP[k] ? BINCOMP[k] + (unsure ? UNSURE : "") : null;
     }).filter(Boolean);
-    return parts.length ? parts.join(" ya da ") : c;            // ATNF kodu değilse tayf türü / açıklama
+    return parts.length ? parts.join(L(" ya da ", " or ")) : c;            // ATNF kodu değilse tayf türü / açıklama
   }
   const PSR_TYPE = {
-    HE: "radyo dışında X ya da gama ışınında da atım veriyor", NRAD: "radyoda atım görülmüyor",
-    AXP: "anormal X-ışını pulsarı (magnetar)", RRAT: "ara sıra tek tek atım veriyor (RRAT)",
-    XINS: "yalnızca yüzeyinin ısıl X-ışınıyla parlayan yalnız nötron yıldızı",
+    HE: L("radyo dışında X ya da gama ışınında da atım veriyor", "also pulses in X-rays or gamma rays, not only in radio"), NRAD: L("radyoda atım görülmüyor", "no radio pulses seen"),
+    AXP: L("anormal X-ışını pulsarı (magnetar)", "anomalous X-ray pulsar (magnetar)"), RRAT: L("ara sıra tek tek atım veriyor (RRAT)", "sends single pulses now and then (RRAT)"),
+    XINS: L("yalnızca yüzeyinin ısıl X-ışınıyla parlayan yalnız nötron yıldızı", "isolated neutron star that shines only with the thermal X-rays of its surface"),
   };
   function psrTypes(t) {
-    return (t || "").split(",").map((x) => { const k = x.replace(/\(\?\)/, ""); return PSR_TYPE[k] ? PSR_TYPE[k] + (x.includes("(?)") ? " (belirsiz)" : "") : null; }).filter(Boolean);
+    return (t || "").split(",").map((x) => { const k = x.replace(/\(\?\)/, ""); return PSR_TYPE[k] ? PSR_TYPE[k] + (x.includes("(?)") ? UNSURE : "") : null; }).filter(Boolean);
   }
-  const ASSOC = { SNR: "süpernova kalıntısı", PWN: "pulsar rüzgârı bulutsusu", GC: "küresel küme", OC: "açık küme", EXGAL: "başka galaksi", GRS: "gama ışını kaynağı", XRS: "X-ışını kaynağı", OPT: "görünür ışıkta karşılığı" };
+  const ASSOC = {
+    SNR: L("süpernova kalıntısı", "supernova remnant"), PWN: L("pulsar rüzgârı bulutsusu", "pulsar wind nebula"), GC: L("küresel küme", "globular cluster"),
+    OC: L("açık küme", "open cluster"), EXGAL: L("başka galaksi", "another galaxy"), GRS: L("gama ışını kaynağı", "gamma-ray source"),
+    XRS: L("X-ışını kaynağı", "X-ray source"), OPT: L("görünür ışıkta karşılığı", "optical counterpart"),
+  };
   function associations(a) {
     const out = [];
     for (const x of (a || "").split(",")) {
       const m = /^([A-Z]+):(.+)$/.exec(x.trim());
       if (!m || !ASSOC[m[1]]) continue;
       const name = m[2].replace(/_/g, " ").replace(/\(\?\)$/, " (?)");
-      const nm = m[1] === "EXGAL" ? ({ LMC: "Büyük Macellan Bulutu", SMC: "Küçük Macellan Bulutu" }[name] || name) : name;
+      const nm = m[1] === "EXGAL" ? ({ LMC: L("Büyük Macellan Bulutu", "Large Magellanic Cloud"), SMC: L("Küçük Macellan Bulutu", "Small Magellanic Cloud") }[name] || name) : name;
       out.push({ kind: m[1], text: `${ASSOC[m[1]]}: ${nm}` });
     }
     return out;
   }
-  const SNR_TYPE = { S: "kabuk (genişleyen bir halka)", F: "dolu (ortadaki pulsarın rüzgârıyla dolu bulutsu)", C: "bileşik (kabuk ve ortada pulsar rüzgârı)" };
-  const DMETH = { TRGB: "kırmızı dev kolunun ucu", Cep: "Sefeid değişenleri", TF: "Tully–Fisher bağıntısı", SN: "süpernova", SBF: "yüzey parlaklığı dalgalanması", mem: "grup üyeliği", h: "Hubble yasası", RR: "RR Lyrae yıldızları", PNLF: "gezegenimsi bulutsu ışınım işlevi", txt: "yayın", BS: "en parlak yıldızlar", FP: "temel düzlem", maser: "su maseri", GCLF: "küresel kümeler", sbf: "yüzey parlaklığı dalgalanması" };
-  const DIST_KIND = { px: "radyo / optik paralaks", ind: "bağımsız ölçüm (ATNF)", dm: "dağılma ölçüsünden, YMW16 elektron modeli (kaba)", atnf: "ATNF" };
+  const SNR_TYPE = {
+    S: L("kabuk (genişleyen bir halka)", "shell (an expanding ring)"), F: L("dolu (ortadaki pulsarın rüzgârıyla dolu bulutsu)", "filled (a nebula filled by the wind of the central pulsar)"),
+    C: L("bileşik (kabuk ve ortada pulsar rüzgârı)", "composite (a shell with a pulsar wind in the middle)"),
+  };
+  const DMETH = {
+    TRGB: L("kırmızı dev kolunun ucu", "tip of the red giant branch"), Cep: L("Sefeid değişenleri", "Cepheid variables"), TF: L("Tully–Fisher bağıntısı", "Tully–Fisher relation"),
+    SN: L("süpernova", "supernova"), SBF: L("yüzey parlaklığı dalgalanması", "surface brightness fluctuations"), mem: L("grup üyeliği", "group membership"),
+    h: L("Hubble yasası", "Hubble's law"), RR: L("RR Lyrae yıldızları", "RR Lyrae stars"), PNLF: L("gezegenimsi bulutsu ışınım işlevi", "planetary nebula luminosity function"),
+    txt: L("yayın", "publication"), BS: L("en parlak yıldızlar", "brightest stars"), FP: L("temel düzlem", "fundamental plane"), maser: L("su maseri", "water maser"),
+    GCLF: L("küresel kümeler", "globular clusters"), sbf: L("yüzey parlaklığı dalgalanması", "surface brightness fluctuations"),
+  };
+  const DIST_KIND = {
+    px: L("radyo / optik paralaks", "radio / optical parallax"), ind: L("bağımsız ölçüm (ATNF)", "independent measurement (ATNF)"),
+    dm: L("dağılma ölçüsünden, YMW16 elektron modeli (kaba)", "from the dispersion measure, YMW16 electron model (rough)"), atnf: "ATNF",
+  };
 
   /** Türetilmiş değerler (kart ve anlatım için). */
   function derive(o) {
@@ -517,13 +571,15 @@
     }
     if (o.kind === "dso") {
       d.type = TYPE[o.t] || o.t;
-      d.hub = hubbleName(o.hub);
+      const hub = hubbleType(o.hub);
+      d.hub = hub && hub.name;
+      d.hubKey = hub && hub.key;
       if (d.ly && o.a) d.size_ly = d.ly * (o.a / 60) * R;
       if (o.rv != null && Math.abs(o.rv) > 600) d.z = o.rv / 299792.458;
       d.src = o.ds ? source(o.ds) : null;
     } else {
       d.type = KIND[o.k] || o.k;
-      if (o.k === "psr" && o.P && o.P < 0.03) d.type = "Milisaniye pulsarı (nötron yıldızı)";
+      if (o.k === "psr" && o.P && o.P < 0.03) d.type = L("Milisaniye pulsarı (nötron yıldızı)", "Millisecond pulsar (neutron star)");
       if (o.m) {
         d.rs_km = 2.953 * o.m;                                   // Schwarzschild yarıçapı
         d.rs_au = d.rs_km / 1.496e8;
@@ -533,7 +589,7 @@
       if (o.bs) d.b_earth = o.bs / 0.5;
       d.types = psrTypes(o.ty);
       d.assoc = associations(o.as);
-      d.comp = companion(o.comp);
+      d.comp = EN && o.comp_en ? o.comp_en : companion(o.comp);
       d.src = o.ds && o.ds !== "lit" ? source(o.ds) : null;
       // dönme değerleri: ATNF'den mi (elle yazılmış kayda eklenmiş olabilir), McGill'den mi, yayından mı
       const also = o.also || [];
@@ -543,76 +599,88 @@
     return d;
   }
 
+  const MSUN = L("Güneş kütlesi", "solar masses");
+  const MAG = L("kadir", "mag");
+  const CALC = L("hesaplandı", "calculated");
+  /** Macellan Bulutları'ndaki cisimlerin "Bulunduğu yer" alanı veride Türkçe yazılı. */
+  const HOST_EN = { "Büyük Macellan Bulutu": "Large Magellanic Cloud", "Küçük Macellan Bulutu": "Small Magellanic Cloud" };
   /** Kartın "Ölçülen veriler" satırları: [başlık, değer (HTML), kaynak]. */
   function facts(o, d) {
     const f = [];
     const add = (k, v, s) => { if (v != null && v !== "") f.push([k, v, s || ""]); };
     if (o.kind === "dso") {
-      add("Tür", esc(d.type + (d.hub ? ` · ${d.hub} (${o.hub})` : o.hub ? ` · ${o.hub}` : "")), o.src ? source(o.src).short : "OpenNGC");
-      if (o.v != null) add("Parlaklık (V)", `${fmt(o.v, 1)} kadir`, "OpenNGC");
-      else if (o.b != null) add("Parlaklık (B)", `${fmt(o.b, 1)} kadir`, "OpenNGC");
-      if (o.a) add("Görünen boyut", o.bx && Math.abs(o.bx - o.a) > 0.01 ? `${fmtAngle(o.a)} × ${fmtAngle(o.bx)}` : fmtAngle(o.a), o.src ? source(o.src).short : "OpenNGC");
-      if (o.sb != null) add("Yüzey parlaklığı", `${fmt(o.sb, 1)} kadir/yay saniyesi²`, "OpenNGC");
-      if (d.ly) add("Uzaklık", `${o.ds === "hubble" ? "≈ " : ""}${fmtLy(d.ly)}${d.ly_e ? ` (± ${fmtLy(d.ly_e).replace(" ışık yılı", "")})` : ""}`, d.src && d.src.short + (o.dmt ? `, ${DMETH[o.dmt] || o.dmt}` : ""));
-      if (d.size_ly) add("Gerçek boyu", `≈ ${fmtLy(d.size_ly)} çapında`, "hesaplandı");
-      if (o.rv != null) add("Dikine hız", `${fmt(o.rv, 0)} km/s ${o.rv < 0 ? "(yaklaşıyor)" : "(uzaklaşıyor)"}${d.z ? ` · z ≈ ${fmtSig(d.z, 3)}` : ""}`, "OpenNGC");
-      if (o.age != null) add("Yaş", fmtYears(o.age * 1e6), source(o.ags || "hr23").short);
-      if (o.n) add("Üye yıldız", `${o.n.toLocaleString("tr-TR")} (Gaia'da belirlenen)`, source(o.ags || o.ds || "hr23").short);
-      if (o.mass) add("Kütle", `${fmtMass(o.mass)} Güneş kütlesi`, source("bh18").short);
-      if (o.feh != null) add("Metal bolluğu", `[Fe/H] = ${fmt(o.feh, 2)} (Güneş'in ~${fmtSig(10 ** o.feh, 2)} katı)`, source("harris").short);
-      if (o.lm != null) add("Toplam kütle", `≈ ${fmtMass(10 ** o.lm)} Güneş kütlesi (Holmberg yarıçapı içinde)`, source("ungc").short);
-      if (o.lhi != null) add("Nötr hidrojen", `≈ ${fmtMass(10 ** o.lhi)} Güneş kütlesi`, source("ungc").short);
-      if (o.cs) add("Merkez yıldızı", `${esc(o.cs)}${o.csv != null ? ` (V ${fmt(o.csv, 1)})` : ""}`, "OpenNGC");
-      if (o.bh) add("Merkezdeki kara delik", `${fmtMass(o.bh[0])} Güneş kütlesi`, o.bh[1]);
-      if (o.host) add("Bulunduğu yer", esc(o.host), "OpenNGC");
-      if (o.lit) add("Aydınlatan küme", esc(o.lit), "");
-      if (o.snr) add("Kalıntı türü", esc(SNR_TYPE[o.snr] || o.snr), source("green19").short);
-      if (o.s1 != null) add("Radyo akısı (1 GHz)", `${fmtSig(o.s1, 3)} Jy`, source("green19").short);
-      if (o.shb) add("Parlaklık sınıfı", `${o.shb} (1 sönük – 3 parlak)`, source("sharpless59").short);
+      add(L("Tür", "Type"), esc(d.type + (d.hub ? ` · ${d.hub} (${o.hub})` : o.hub ? ` · ${o.hub}` : "")), o.src ? source(o.src).short : "OpenNGC");
+      if (o.v != null) add(L("Parlaklık (V)", "Brightness (V)"), `${fmt(o.v, 1)} ${MAG}`, "OpenNGC");
+      else if (o.b != null) add(L("Parlaklık (B)", "Brightness (B)"), `${fmt(o.b, 1)} ${MAG}`, "OpenNGC");
+      if (o.a) add(L("Görünen boyut", "Apparent size"), o.bx && Math.abs(o.bx - o.a) > 0.01 ? `${fmtAngle(o.a)} × ${fmtAngle(o.bx)}` : fmtAngle(o.a), o.src ? source(o.src).short : "OpenNGC");
+      if (o.sb != null) add(L("Yüzey parlaklığı", "Surface brightness"), `${fmt(o.sb, 1)} ${L("kadir/yay saniyesi²", "mag/arcsec²")}`, "OpenNGC");
+      if (d.ly) add(L("Uzaklık", "Distance"), `${o.ds === "hubble" ? "≈ " : ""}${fmtLy(d.ly)}${d.ly_e ? ` (± ${lyBare(d.ly_e)})` : ""}`, d.src && d.src.short + (o.dmt ? `, ${DMETH[o.dmt] || o.dmt}` : ""));
+      if (d.size_ly) add(L("Gerçek boyu", "True size"), L(`≈ ${fmtLy(d.size_ly)} çapında`, `≈ ${fmtLy(d.size_ly)} across`), CALC);
+      if (o.rv != null) add(L("Dikine hız", "Radial velocity"), `${fmt(o.rv, 0)} km/s ${o.rv < 0 ? L("(yaklaşıyor)", "(approaching)") : L("(uzaklaşıyor)", "(receding)")}${d.z ? ` · z ≈ ${fmtSig(d.z, 3)}` : ""}`, "OpenNGC");
+      if (o.age != null) add(L("Yaş", "Age"), fmtYears(o.age * 1e6), source(o.ags || "hr23").short);
+      if (o.n) add(L("Üye yıldız", "Member stars"), `${o.n.toLocaleString(locale)} ${L("(Gaia'da belirlenen)", "(identified in Gaia)")}`, source(o.ags || o.ds || "hr23").short);
+      if (o.mass) add(L("Kütle", "Mass"), `${fmtMass(o.mass)} ${MSUN}`, source("bh18").short);
+      if (o.feh != null) add(L("Metal bolluğu", "Metallicity"), `[Fe/H] = ${fmt(o.feh, 2)} (${L(`Güneş'in ~${fmtSig(10 ** o.feh, 2)} katı`, `~${fmtSig(10 ** o.feh, 2)} times the Sun's`)})`, source("harris").short);
+      if (o.lm != null) add(L("Toplam kütle", "Total mass"), `≈ ${fmtMass(10 ** o.lm)} ${MSUN} ${L("(Holmberg yarıçapı içinde)", "(within the Holmberg radius)")}`, source("ungc").short);
+      if (o.lhi != null) add(L("Nötr hidrojen", "Neutral hydrogen"), `≈ ${fmtMass(10 ** o.lhi)} ${MSUN}`, source("ungc").short);
+      if (o.cs) add(L("Merkez yıldızı", "Central star"), `${esc(o.cs)}${o.csv != null ? ` (V ${fmt(o.csv, 1)})` : ""}`, "OpenNGC");
+      if (o.bh) add(L("Merkezdeki kara delik", "Central black hole"), `${fmtMass(o.bh[0])} ${MSUN}`, cite(o.bh[1]));
+      if (o.host) add(L("Bulunduğu yer", "Located in"), esc(EN ? HOST_EN[o.host] || o.host : o.host), "OpenNGC");
+      if (o.lit) add(L("Aydınlatan küme", "Illuminating cluster"), esc(o.lit), "");
+      if (o.snr) add(L("Kalıntı türü", "Remnant type"), esc(SNR_TYPE[o.snr] || o.snr), source("green19").short);
+      if (o.s1 != null) add(L("Radyo akısı (1 GHz)", "Radio flux (1 GHz)"), `${fmtSig(o.s1, 3)} Jy`, source("green19").short);
+      if (o.shb) add(L("Parlaklık sınıfı", "Brightness class"), `${o.shb} ${L("(1 sönük – 3 parlak)", "(1 faint – 3 bright)")}`, source("sharpless59").short);
     } else {
       const ref = o.src ? source(o.src).short : d.src ? d.src.short : "";
-      const calc = o.ds === "mcgill" ? "McGill" : "hesaplandı";          // McGill bu değerleri kendisi veriyor
+      const calc = o.ds === "mcgill" ? "McGill" : CALC;                 // McGill bu değerleri kendisi veriyor
       const lim = (k) => (o.lim && o.lim[k] ? o.lim[k] + " " : "");
-      add("Tür", esc(d.type + (o.cand ? " adayı" : "")), d.src && d.src.short);
+      add(L("Tür", "Type"), esc(d.type + (o.cand ? L(" adayı", " candidate") : "")), d.src && d.src.short);
       if (o.m) {
         const ml = o.m_lim === ">" || o.m_lim === ">=" || o.m_lim === ">~" ? "> " : o.m_lim === "<" || o.m_lim === "<=" ? "< " : "";
-        add("Kütle", `${ml}${fmtMass(o.m)}${o.me ? ` ± ${fmtMass(o.me)}` : ""}${o.m_hi ? `–${fmtMass(o.m_hi)}` : ""} Güneş kütlesi`, ref);
-        add("Olay ufku yarıçapı", fmtHorizon(d), "hesaplandı");
+        add(L("Kütle", "Mass"), `${ml}${fmtMass(o.m)}${o.me ? ` ± ${fmtMass(o.me)}` : ""}${o.m_hi ? `–${fmtMass(o.m_hi)}` : ""} ${MSUN}`, ref);
+        add(L("Olay ufku yarıçapı", "Event horizon radius"), fmtHorizon(d), CALC);
       }
-      if (d.ly) add("Uzaklık", `${o.d_lim === ">" ? "> " : o.d_lim === "<" ? "< " : ""}${fmtLy(d.ly)}${d.ly_e ? ` (± ${fmtLy(d.ly_e).replace(" ışık yılı", "")})` : ""}${o.d_hi ? ` – ${fmtLy(o.d_hi * LY_PER_PC)}` : ""}`,
+      if (d.ly) add(L("Uzaklık", "Distance"), `${o.d_lim === ">" ? "> " : o.d_lim === "<" ? "< " : ""}${fmtLy(d.ly)}${d.ly_e ? ` (± ${lyBare(d.ly_e)})` : ""}${o.d_hi ? ` – ${fmtLy(o.d_hi * LY_PER_PC)}` : ""}`,
         o.dk ? DIST_KIND[o.dk] : o.src ? source(o.src).short : d.distSrc);
-      if (o.z != null) add("Kırmızıya kayma", `z = ${fmtSig(o.z, 4)}`, o.src && source(o.src).short);
-      if (o.lb != null) add("Işığın yolculuğu", `${fmtSig(o.lb, 3)} milyar yıl (geriye bakış zamanı)`, "hesaplandı (ΛCDM)");
-      if (o.P) add("Dönme dönemi", o.P < 1 ? `${fmtSig(o.P * 1000, 4)} ms (saniyede ${fmtSig(d.rate, 3)} tur)` : `${fmtSig(o.P, 4)} s`, d.spinSrc);
-      if (o.Pd != null) add("Yavaşlama (Ṗ)", `${lim("Pd")}${sci(o.Pd, 3)} s/s`, d.spinSrc);
-      if (o.age && o.k !== "bh") add("Karakteristik yaş", `${lim("age")}${fmtYears(o.age)}`, calc === "McGill" ? calc : "hesaplandı (P / 2Ṗ)");
-      if (o.bs) add("Yüzey manyetik alanı", `${lim("bs")}${sci(o.bs, 2)} gauss (Dünya'nınkinin ~${sci(d.b_earth, 1)} katı)`, calc);
-      if (o.edot) add("Dönme gücü kaybı (Ė)", `${lim("edot")}${sci(o.edot, 2)} erg/s (Güneş ışığının ~${sci(d.edot_sun, 2)} katı)`, calc);
-      if (o.dm != null) add("Dağılma ölçüsü (DM)", `${fmtSig(o.dm, 4)} pc/cm³`, "ATNF");
-      if (o.pb) add("Yörünge dönemi", `${o.pb_lim ? o.pb_lim + " " : ""}${o.pb < 1 ? `${fmtSig(o.pb * 24, 3)} saat` : `${fmtSig(o.pb, 4)} gün`}`, ref);
-      if (d.comp) add("Yoldaş", esc(d.comp), ref);
-      if (o.mc) add("Yoldaş kütlesi", `≈ ${fmtSig(o.mc, 2)} Güneş kütlesi (medyan, i = 60°)`, "hesaplandı");
-      if (o.ngl) add("Ani hızlanma (glitch)", `${o.ngl} kez`, "ATNF");
-      if (o.s14 != null) add("Radyo akısı (1400 MHz)", `${fmtSig(o.s14, 3)} mJy`, "ATNF");
-      for (const t of d.types) add("Özellik", esc(t), "ATNF");
-      for (const a of d.assoc) add("İlişkili", esc(a.text), "ATNF");
-      if (o.yr && o.ds === "atnf") add("Keşif yayını", String(o.yr), "ATNF");
-      if (o.host && o._host) add("Barındığı galaksi", `<a href="#" data-deep="${esc(o.host)}">${esc(title(o._host))}</a>`, "");
+      if (o.z != null) add(L("Kırmızıya kayma", "Redshift"), `z = ${fmtSig(o.z, 4)}`, o.src && source(o.src).short);
+      if (o.lb != null) add(L("Işığın yolculuğu", "Light travel time"), `${fmtSig(o.lb, 3)} ${L("milyar yıl (geriye bakış zamanı)", "billion years (lookback time)")}`, `${CALC} (ΛCDM)`);
+      if (o.P) add(L("Dönme dönemi", "Spin period"), o.P < 1 ? `${fmtSig(o.P * 1000, 4)} ms (${L(`saniyede ${fmtSig(d.rate, 3)} tur`, `${fmtSig(d.rate, 3)} turns a second`)})` : `${fmtSig(o.P, 4)} s`, d.spinSrc);
+      if (o.Pd != null) add(L("Yavaşlama (Ṗ)", "Spin-down (Ṗ)"), `${lim("Pd")}${sci(o.Pd, 3)} s/s`, d.spinSrc);
+      if (o.age && o.k !== "bh") add(L("Karakteristik yaş", "Characteristic age"), `${lim("age")}${fmtYears(o.age)}`, calc === "McGill" ? calc : `${CALC} (P / 2Ṗ)`);
+      if (o.bs) add(L("Yüzey manyetik alanı", "Surface magnetic field"), `${lim("bs")}${sci(o.bs, 2)} gauss (${L(`Dünya'nınkinin ~${sci(d.b_earth, 1)} katı`, `~${sci(d.b_earth, 1)} times the Earth's`)})`, calc);
+      if (o.edot) add(L("Dönme gücü kaybı (Ė)", "Spin-down power (Ė)"), `${lim("edot")}${sci(o.edot, 2)} erg/s (${L(`Güneş ışığının ~${sci(d.edot_sun, 2)} katı`, `~${sci(d.edot_sun, 2)} times the Sun's light`)})`, calc);
+      if (o.dm != null) add(L("Dağılma ölçüsü (DM)", "Dispersion measure (DM)"), `${fmtSig(o.dm, 4)} pc/cm³`, "ATNF");
+      if (o.pb) add(L("Yörünge dönemi", "Orbital period"), `${o.pb_lim ? o.pb_lim + " " : ""}${o.pb < 1 ? `${fmtSig(o.pb * 24, 3)} ${L("saat", "hours")}` : `${fmtSig(o.pb, 4)} ${L("gün", "days")}`}`, ref);
+      if (d.comp) add(L("Yoldaş", "Companion"), esc(d.comp), ref);
+      if (o.mc) add(L("Yoldaş kütlesi", "Companion mass"), `≈ ${fmtSig(o.mc, 2)} ${MSUN} ${L("(medyan, i = 60°)", "(median, i = 60°)")}`, CALC);
+      if (o.ngl) add(L("Ani hızlanma (glitch)", "Glitches (sudden spin-ups)"), L(`${o.ngl} kez`, String(o.ngl)), "ATNF");
+      if (o.s14 != null) add(L("Radyo akısı (1400 MHz)", "Radio flux (1400 MHz)"), `${fmtSig(o.s14, 3)} mJy`, "ATNF");
+      for (const t of d.types) add(L("Özellik", "Feature"), esc(t), "ATNF");
+      for (const a of d.assoc) add(L("İlişkili", "Associated with"), esc(a.text), "ATNF");
+      if (o.yr && o.ds === "atnf") add(L("Keşif yayını", "Discovery paper"), String(o.yr), "ATNF");
+      if (o.host && o._host) add(L("Barındığı galaksi", "Host galaxy"), `<a href="#" data-deep="${esc(o.host)}">${esc(title(o._host))}</a>`, "");
     }
     return f;
   }
 
+  // OpenNGC adlarındaki Bayer kısaltmaları kartta Yunan harfiyle: "eta Car Nebula" → "η Car Nebula" (aramada ikisi de olur)
+  const GREEK = { alf: "α", bet: "β", gam: "γ", del: "δ", eps: "ε", zet: "ζ", eta: "η", tet: "θ", iot: "ι", kap: "κ", lam: "λ", mu: "μ",
+    nu: "ν", xi: "ξ", omi: "ο", pi: "π", rho: "ρ", sig: "σ", tau: "τ", ups: "υ", phi: "φ", chi: "χ", psi: "ψ", ome: "ω" };
+  const greek = (x) => x.replace(/^([a-z]{2,3}) (?=\p{Lu})/u, (m, g) => (GREEK[g] ? GREEK[g] + " " : m));
+
   /** Kartın başlık kısmı ve kaynak notu için. */
   function card(o) {
     const d = derive(o);
-    const aka = o.kind === "dso" ? (o.en || []).filter((x) => x !== o.tr).slice(0, 4) : (o.alias || []).slice(0, 6);
+    // Başka adları: Türkçede İngilizce / Latince adlar da gösterilir; İngilizcede Türkçe adlar gösterilmez.
+    const aka = o.kind === "dso" ? (o.en || []).filter((x) => x !== o._title && x !== o.tr).map(greek).slice(0, 4)
+      : (EN ? o.alias || [] : [...(o.alias || []), ...(o.tr_alias || [])]).filter((x) => x !== o._title).slice(0, 6);
     const chips = [d.type];
     if (o.kind === "dso" && d.hub) chips.push(d.hub);
-    if (o.cand) chips.push("aday");
+    if (o.cand) chips.push(L("aday", "candidate"));
     return { title: o._title, aka, ids: catalogIds(o), chips, facts: facts(o, d), d, color: `rgb(${COLOR[o._g]})`, group: o._g };
   }
 
-  const cap = (t) => (t ? t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1) : t);
+  const cap = (t) => (t ? t.charAt(0).toLocaleUpperCase(locale) + t.slice(1) : t);
   /** Listelerde bir satırlık özet: "M31 · Sarmal galaksi · 2,51 milyon ışık yılı · V 3,4". */
   function brief(o) {
     const d = derive(o), parts = [];
@@ -625,8 +693,8 @@
       if (mag != null) parts.push(`${o.v != null ? "V" : "B"} ${fmt(mag, 1)}`);
       if (o.a) parts.push(fmtAngle(o.a));
     } else {
-      parts.push(d.type + (o.cand ? " adayı" : ""));
-      if (o.m) parts.push(`${o.m_lim && o.m_lim.startsWith(">") ? "> " : o.m_lim && o.m_lim.startsWith("<") ? "< " : ""}${fmtMass(o.m)} Güneş kütlesi`);
+      parts.push(d.type + (o.cand ? L(" adayı", " candidate") : ""));
+      if (o.m) parts.push(`${o.m_lim && o.m_lim.startsWith(">") ? "> " : o.m_lim && o.m_lim.startsWith("<") ? "< " : ""}${fmtMass(o.m)} ${MSUN}`);
       if (o.P) parts.push(o.P < 1 ? `${fmtSig(o.P * 1000, 3)} ms` : `${fmtSig(o.P, 3)} s`);
       if (d.ly) parts.push(fmtLy(d.ly));
     }
@@ -676,24 +744,24 @@
   function sources(o) {
     const out = [];
     const add = (t) => { if (t && !out.includes(t)) out.push(t); };
-    const cite = (k) => (k === "atnf" && META.atnf ? `${SOURCES.atnf}, sürüm ${META.atnf}` : SOURCES[k] || null);
+    const ref = (k) => (k === "atnf" && META.atnf ? `${cite(SOURCES.atnf)}${L(", sürüm ", ", version ")}${META.atnf}` : SOURCES[k] ? cite(SOURCES[k]) : null);
     if (o.kind === "dso") {
-      add(cite(o.src || "openngc"));                            // cismin kendisi: OpenNGC ya da eklendiği katalog
-      if (o.ds && o.ds !== "hubble") add(cite(o.ds) || o.ds);   // uzaklık
-      if (o.age != null || o.n) add(cite(o.ags || (o.ds === "cg20" ? "cg20" : "hr23")));
-      if (o.mass) add(cite("bh18"));
-      if (o.feh != null) add(cite("harris"));
-      if (o.lm != null || o.lhi != null) add(cite("ungc"));
-      if (o.snr || o.s1 != null) add(cite("green19"));
-      if (o.shb) add(cite("sharpless59"));
-      if (o.bh) add(o.bh[1]);
-      if (o.src) add(cite("openngc"));                          // NGC/IC adları ve türü yine OpenNGC'den
+      add(ref(o.src || "openngc"));                             // cismin kendisi: OpenNGC ya da eklendiği katalog
+      if (o.ds && o.ds !== "hubble") add(ref(o.ds) || o.ds);    // uzaklık
+      if (o.age != null || o.n) add(ref(o.ags || (o.ds === "cg20" ? "cg20" : "hr23")));
+      if (o.mass) add(ref("bh18"));
+      if (o.feh != null) add(ref("harris"));
+      if (o.lm != null || o.lhi != null) add(ref("ungc"));
+      if (o.snr || o.s1 != null) add(ref("green19"));
+      if (o.shb) add(ref("sharpless59"));
+      if (o.bh) add(cite(o.bh[1]));
+      if (o.src) add(ref("openngc"));                           // NGC/IC adları ve türü yine OpenNGC'den
     } else {
-      if (o.src) add(o.src);
-      if (o.ds && o.ds !== "lit") add(cite(o.ds));
-      for (const k of o.also || []) add(cite(k));
+      if (o.src) add(cite(o.src));
+      if (o.ds && o.ds !== "lit") add(ref(o.ds));
+      for (const k of o.also || []) add(ref(k));
     }
-    if (o.con && (o.kind === "compact" || o.src)) add(cite("roman87"));   // takımyıldızı IAU sınırlarından bulundu
+    if (o.con && (o.kind === "compact" || o.src)) add(ref("roman87"));   // takımyıldızı IAU sınırlarından bulundu
     return out;
   }
 
@@ -727,7 +795,9 @@
   global.LichDeep = {
     load, onReady, get ready() { return ready; }, get count() { return { dso: DSO.length, compact: COMPACT.length }; },
     layer, hit, searchItems, card, brief, shortKind, sources, drawIcon, legendIcon, title, label, derive, byId, inField, shortId, group, TYPE, KIND, COLOR, GROUP_NAME,
-    fmtLy, fmtYears, fmtMass, fmtAngle, fmtHorizon, sci, fmtSig, source,
+    fmtLy, fmtYears, fmtMass, fmtAngle, fmtHorizon, sci, fmtSig, source, cite,
+    /** "Bulunduğu yer" (Macellan Bulutları) seçili dilde. */
+    hostName: (h) => (EN ? HOST_EN[h] || h : h),
     get selected() { return selected; }, select(o) { selected = o || null; },
     get on() { return state.on; }, setOn(v) { state.on = !!v; },
     get atnfVersion() { return META.atnf; },

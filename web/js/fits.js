@@ -8,6 +8,7 @@
  */
 (function (global) {
   "use strict";
+  const { L } = global.LichI18n;
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const BLOCK = 2880, CARD = 80;
 
@@ -15,7 +16,7 @@
     let buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf, 0, 2);
     if (u8[0] === 0x1f && u8[1] === 0x8b) {
-      if (typeof DecompressionStream === "undefined") throw new Error("Bu tarayıcı .gz açamıyor; dosyayı açıp .fits olarak yükle.");
+      if (typeof DecompressionStream === "undefined") throw new Error(L("Bu tarayıcı .gz açamıyor; dosyayı açıp .fits olarak yükle.", "This browser cannot open .gz files; unpack the file and upload it as .fits."));
       const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
       buf = await new Response(ds).arrayBuffer();
     }
@@ -55,7 +56,7 @@
         if (card.slice(8, 10) === "= " && key) h[key] = parseValue(card.slice(10));
       }
     }
-    throw new Error("FITS başlığı okunamadı (END bulunamadı)");
+    throw new Error(L("FITS başlığı okunamadı (END bulunamadı)", "The FITS header could not be read (no END card)"));
   }
 
   function dataBytes(h) {
@@ -73,7 +74,7 @@
     for (let hdu = 0; hdu < 16 && offset < buf.byteLength; hdu++) {
       const { h, dataStart } = readHeader(buf, offset);
       if (hdu === 0) {
-        if (h.SIMPLE !== true) throw new Error("Bu bir FITS dosyası değil.");
+        if (h.SIMPLE !== true) throw new Error(L("Bu bir FITS dosyası değil.", "This is not a FITS file."));
         primary = h;
       }
       if (h.ZIMAGE === true) compressedSeen = true;
@@ -84,8 +85,8 @@
       }
       offset = dataStart + Math.ceil(dataBytes(h) / BLOCK) * BLOCK;
     }
-    if (compressedSeen) throw new Error("Sıkıştırılmış (fpack) FITS desteklenmiyor; dosyayı açıp düz FITS olarak yükle.");
-    throw new Error("FITS dosyasında 2 boyutlu görüntü bulunamadı.");
+    if (compressedSeen) throw new Error(L("Sıkıştırılmış (fpack) FITS desteklenmiyor; dosyayı açıp düz FITS olarak yükle.", "Compressed (fpack) FITS is not supported; unpack it and upload it as a plain FITS file."));
+    throw new Error(L("FITS dosyasında 2 boyutlu görüntü bulunamadı.", "No 2-D image was found in the FITS file."));
   }
 
   function readPixels(buf, img) {
@@ -97,7 +98,7 @@
     const bz = typeof h.BZERO === "number" ? h.BZERO : 0;
     const blank = typeof h.BLANK === "number" ? h.BLANK : null;
     const bpp = Math.abs(bitpix) / 8;
-    if (dataStart + n * bpp > buf.byteLength) throw new Error("FITS verisi eksik (dosya kesilmiş olabilir).");
+    if (dataStart + n * bpp > buf.byteLength) throw new Error(L("FITS verisi eksik (dosya kesilmiş olabilir).", "The FITS data is incomplete (the file may be cut off)."));
     for (let i = 0; i < n; i++) {
       let v;
       switch (bitpix) {
@@ -230,7 +231,7 @@
     const img = findImage(buf);
     const wcs = makeWcs(img.h);
     if (!wcs) {
-      const e = new Error("Bu FITS dosyasında gökyüzü koordinatı (WCS) yok.");
+      const e = new Error(L("Bu FITS dosyasında gökyüzü koordinatı (WCS) yok.", "This FITS file has no sky coordinates (WCS)."));
       e.code = "NO_WCS";
       throw e;
     }
@@ -263,7 +264,7 @@
         if (onImage(x, y)) gaia.push({ ...g, src: "gaia", x, y });
       }
     } catch (e) {
-      gaiaErr = "Gaia sorgusu başarısız: " + e.message;
+      gaiaErr = L("Gaia sorgusu başarısız: ", "The Gaia query failed: ") + e.message;
     }
 
     let deep = [];

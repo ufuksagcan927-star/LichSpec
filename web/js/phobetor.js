@@ -16,6 +16,7 @@
  */
 (function (global) {
   "use strict";
+  const { L } = global.LichI18n;
   const ORT_VERSION = "1.31.1";
   const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
   const MODEL_URL = "models/phobetor_euclid.onnx";
@@ -33,7 +34,7 @@
       s.async = true;
       s.crossOrigin = "anonymous";
       s.onload = resolve;
-      s.onerror = () => reject(new Error("Yapay zekâ çalıştırıcısı yüklenemedi (internet bağlantısını kontrol et)."));
+      s.onerror = () => reject(new Error(L("Yapay zekâ çalıştırıcısı yüklenemedi (internet bağlantısını kontrol et).", "The AI runtime could not be loaded (check your internet connection).")));
       document.head.appendChild(s);
     });
   }
@@ -53,7 +54,8 @@
       if (onStatus && Date.now() - last > 150) {
         last = Date.now();
         const mb = (got / 1e6).toFixed(1);
-        onStatus(total && got <= total ? `Phobetor modeli indiriliyor… ${Math.round((100 * got) / total)}% (${mb} MB, yalnızca ilk seferde)` : `Phobetor modeli indiriliyor… ${mb} MB`);
+        const dl = L("Phobetor modeli indiriliyor…", "Downloading the Phobetor model…");
+        onStatus(total && got <= total ? `${dl} ${Math.round((100 * got) / total)}% (${mb} MB, ${L("yalnızca ilk seferde", "only the first time")})` : `${dl} ${mb} MB`);
       }
     }
     const buf = new Uint8Array(got);
@@ -71,14 +73,14 @@
   function init(onStatus) {
     if (sessionPromise) return sessionPromise;
     sessionPromise = (async () => {
-      onStatus && onStatus("Tarayıcıda model çalıştırıcısı (onnxruntime-web) yükleniyor…");
+      onStatus && onStatus(L("Tarayıcıda model çalıştırıcısı (onnxruntime-web) yükleniyor…", "Loading the model runtime (onnxruntime-web) in your browser…"));
       if (!global.ort) await loadScript(ORT_BASE + "ort.min.js");
       const ort = global.ort;
       ort.env.wasm.wasmPaths = ORT_BASE;
       ort.env.wasm.numThreads = global.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
       ort.env.logLevel = "error";
       const model = await fetchModel(onStatus);
-      onStatus && onStatus("Phobetor hazırlanıyor…");
+      onStatus && onStatus(L("Phobetor hazırlanıyor…", "Getting Phobetor ready…"));
       const eps = (navigator.gpu && !global.LICH_FORCE_WASM) ? ["webgpu", "wasm"] : ["wasm"];
       let lastErr = null;
       for (const ep of eps) {
@@ -88,7 +90,7 @@
           return { session, model };
         } catch (e) { lastErr = e; console.warn("Phobetor:", ep, "başlatılamadı", e); }
       }
-      throw new Error("Phobetor bu tarayıcıda başlatılamadı: " + (lastErr && lastErr.message));
+      throw new Error(L("Phobetor bu tarayıcıda başlatılamadı: ", "Phobetor could not start in this browser: ") + (lastErr && lastErr.message));
     })();
     sessionPromise.catch(() => { sessionPromise = null; });
     return sessionPromise;
@@ -105,7 +107,7 @@
       bmp = await new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file), im = new Image();
         im.onload = () => { resolve(im); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-        im.onerror = () => reject(new Error("Bu görüntü biçimi tarayıcında açılamadı; JPG ya da PNG olarak kaydedip tekrar dene."));
+        im.onerror = () => reject(new Error(L("Bu görüntü biçimi tarayıcında açılamadı; JPG ya da PNG olarak kaydedip tekrar dene.", "Your browser could not open this image format; save it as JPG or PNG and try again.")));
         im.src = url;
       });
     }
@@ -238,16 +240,16 @@
     let { session } = await init(onStatus);
     const { W, H } = img;
     const t0 = performance.now();
-    const { L, sat } = luminance(img);
-    const back = background(L, W, H);
-    const x = normalize(L, back, W, H);
+    const { L: lum, sat } = luminance(img);         // L adı çeviri işlevinin (L("Türkçe", "English"))
+    const back = background(lum, W, H);
+    const x = normalize(lum, back, W, H);
     const heat = new Float32Array(W * H), ox = new Float32Array(W * H), oy = new Float32Array(W * H);
     const strips = [];
     for (let y = 0; y < H; y += STRIP) strips.push(y);
     for (let s = 0; s < strips.length; s++) {
       const ya = strips[s], yb = Math.min(H, ya + STRIP);
       const y0 = Math.max(0, ya - PAD), y1 = Math.min(H, yb + PAD);
-      onStatus && onStatus(`Phobetor yıldızları arıyor… (${s + 1}/${strips.length}, ${backend === "webgpu" ? "WebGPU" : "WebAssembly"})`);
+      onStatus && onStatus(`${L("Phobetor yıldızları arıyor…", "Phobetor is looking for stars…")} (${s + 1}/${strips.length}, ${backend === "webgpu" ? "WebGPU" : "WebAssembly"})`);
       await new Promise((r) => setTimeout(r, 16));   // durum yazısı ekrana çıksın
       let r;
       try {
@@ -290,12 +292,12 @@
         const yy = y + dy, xq = xx + dx;
         if (yy < 0 || yy >= H || xq < 0 || xq >= W) continue;
         const q = yy * W + xq;
-        flux += L[q] - back.bg[q];
+        flux += lum[q] - back.bg[q];
         s |= sat[q];
       }
       det.push({ x: xx + ox[o], y: y + oy[o], score: h, flux, sat: !!s });
     }
-    const out = measureSaturated(det, L, sat, back.bg, W, H);
+    const out = measureSaturated(det, lum, sat, back.bg, W, H);
     out.sort((a, b) => b.flux - a.flux);
     return { det: out, backend, ms: Math.round(performance.now() - t0), threshold: THRESHOLD, noise: back.noise };
   }

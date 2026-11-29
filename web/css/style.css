@@ -50,6 +50,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* katman düğmeleri: masaüstünde üst çubukta yan yana, telefonda Katmanlar menüsünde */
 .layers { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .layers-btn, .ico { display: none; }
+.lang-btn {
+  border: 1px solid var(--line); background: var(--bg-3); color: var(--muted); border-radius: 999px;
+  padding: 3px 10px; font-size: 12px; font-weight: 650; letter-spacing: .05em;
+}
+.lang-btn:hover { color: var(--text); border-color: var(--violet); }
+.lang-btn .lang-long { display: none; }
 select {
   background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font: inherit;
 }
@@ -229,7 +235,7 @@ dialog.upload::backdrop { background: #05060cb3; }
 
 /* ---------- tablet ve telefon ---------- */
 /* Üst çubuk tek satıra sığmayınca: katman düğmeleri Katmanlar menüsünde, fotoğraf yükleme simge düğmesi. */
-@media (max-width: 1100px), (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 1140px), (orientation: landscape) and (max-height: 500px) {
   .topbar { position: sticky; top: 0; z-index: 40; flex-wrap: nowrap; gap: 8px; padding: 6px 10px; }
   .brand { flex: none; gap: 6px; font-size: 16px; }
   .search { flex: 1 1 auto; min-width: 0; max-width: 560px; }
@@ -252,6 +258,13 @@ dialog.upload::backdrop { background: #05060cb3; }
   .layers input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--violet); }
   .layers .toggle.ground { justify-content: space-between; }
   .layers .toggle.ground input { width: 150px; }
+  .layers .lang-btn {
+    display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 4px; padding: 0 10px;
+    border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; background: none;
+    color: var(--text); font-size: 15px; font-weight: 400; letter-spacing: 0; text-align: left;
+  }
+  .layers .lang-btn .lang-short { display: none; }
+  .layers .lang-btn .lang-long { display: inline; }
   /* dar gökyüzünde ortadaki durum yazıları yer kutusunun üstüne binmesin: soldan alt alta */
   .sky-status, .gaia-status { left: 12px; transform: none; text-align: left; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
   .sky-status { top: 46px; }

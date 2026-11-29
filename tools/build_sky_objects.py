@@ -136,6 +136,30 @@ EN_EXTRA = {
     "NGC2068": ["M78"], "NGC6720": ["M57"], "IC0434": ["Horsehead background"],
 }
 
+# Sitenin İngilizce görünümünde başlık (ent): OpenNGC'nin ilk yaygın adı bir kısaltma, az kullanılan ya da birkaç
+# cismin ortak adı olduğunda, Türkçe adlar gibi elle seçildi. "" İngilizce başlık vermez (Messier ya da katalog adı
+# kullanılır). Yaygın adların hepsi yine aranabilir.
+EN_TITLE = {
+    "NGC1976": "Orion Nebula", "NGC2070": "Tarantula Nebula", "NGC0104": "47 Tucanae", "IC4715": "Small Sagittarius Star Cloud",
+    "IC4604": "Rho Ophiuchi Nebula", "IC2602": "Southern Pleiades", "NGC2237": "Rosette Nebula", "NGC2238": "Rosette Nebula (NGC 2238)",
+    "NGC2246": "Rosette Nebula (NGC 2246)", "IC0443": "Jellyfish Nebula", "NGC2632": "Beehive Cluster", "NGC6705": "Wild Duck Cluster",
+    "NGC6618": "Omega Nebula", "NGC4486": "Virgo A", "NGC0650": "Little Dumbbell Nebula", "NGC7662": "Blue Snowball Nebula",
+    "NGC2261": "Hubble's Variable Nebula", "NGC0040": "Bow-Tie Nebula", "NGC4755": "Jewel Box Cluster", "NGC0253": "Sculptor Galaxy",
+    "NGC3132": "Southern Ring Nebula", "NGC6302": "Butterfly Nebula", "ESO356-004": "Fornax Dwarf Galaxy",
+    "ESO351-030": "Sculptor Dwarf Galaxy", "Cl399": "Coathanger (Brocchi's Cluster)", "NGC0869": "Double Cluster (h Persei)",
+    "NGC0884": "Double Cluster (χ Persei)", "NGC2264": "Cone Nebula and Christmas Tree Cluster", "IC4703": "Eagle Nebula (IC 4703)",
+    "NGC6960": "Western Veil Nebula", "NGC6992": "Eastern Veil Nebula", "NGC6995": "Eastern Veil Nebula (NGC 6995)",
+    "NGC4038": "Antennae Galaxies (NGC 4038)", "NGC4039": "Antennae Galaxies (NGC 4039)", "NGC4567": "Siamese Twins (NGC 4567)",
+    "NGC4568": "Siamese Twins (NGC 4568)", "IC0434": "IC 434 (the bright nebula behind the Horsehead)", "NGC3242": "Ghost of Jupiter",
+    "NGC6826": "Blinking Planetary Nebula", "NGC6445": "Little Gem Nebula", "NGC4676": "Mice Galaxies",
+    "G0.0+0.0": "Sagittarius A East", "G4.5+6.8": "Kepler's Supernova (SN 1604)", "G39.7-2.0": "W50 (Manatee Nebula, SS 433)",
+    "G78.2+2.1": "Gamma Cygni supernova remnant", "G120.1+1.4": "Tycho's Supernova (SN 1572)", "G130.7+3.1": "3C 58 (SN 1181)",
+    "G180.0-1.7": "Simeis 147 (Spaghetti Nebula)", "G205.5+0.5": "Monoceros Loop", "G263.9-3.3": "Vela supernova remnant",
+    "G266.2-1.2": "Vela Junior", "G315.4-2.3": "RCW 86 (SN 185)", "G327.6+14.6": "SN 1006 remnant",
+    "IC2391": "Omicron Velorum Cluster", "IC2944": "Lambda Centauri Nebula", "IC0348": "Omicron Persei Cloud",
+    "NGC0221": "", "NGC3623": "", "NGC3627": "", "NGC4258": "",
+}
+
 # Green 2019 süpernova kalıntıları (OpenNGC'de olmayanlar): G adı → Türkçe ad
 SNR_TR = {
     "G111.7-2.1": "Kraliçe A (Cassiopeia A)", "G4.5+6.8": "Kepler'in süpernovası (SN 1604)",
@@ -211,11 +235,11 @@ CENTRAL_BH = {
 BLACK_HOLES = [
     dict(id="Sgr A*", tr="Yay A*", k="smbh", ra=266.41681662, de=-29.00782497, m=4.297e6, me=0.013e6,
          d=8277, d_e=34, src="GRAVITY İşbirliği 2022, A&A 657, L12",
-         alias=["Sagittarius A*", "Sgr A star", "Samanyolu'nun merkezi", "Galaktik merkez"],
+         alias=["Sagittarius A*", "Sgr A star"], tr_alias=["Samanyolu'nun merkezi", "Galaktik merkez"],
          note="Samanyolu'nun merkezindeki süper kütleli kara delik. Çevresinde dolanan yıldızların (S2 vb.) yörüngelerinden tartıldı; Genzel ve Ghez bu çalışmayla 2020 Nobel Fizik Ödülü'nü aldı. İlk görüntüsü 2022'de Olay Ufku Teleskobu ile yayımlandı."),
     dict(id="M87*", tr="M87*", k="smbh", ra=187.70593077, de=12.39112325, m=6.5e9, me=0.7e9,
          d=16.8e6, d_e=0.8e6, src="Event Horizon Telescope 2019, ApJL 875, L6", host="NGC4486",
-         alias=["M87 black hole", "Pōwehi", "Başak A kara deliği"],
+         alias=["M87 black hole", "Pōwehi"], tr_alias=["Başak A kara deliği"],
          note="Görüntüsü çekilen ilk kara delik (Olay Ufku Teleskobu, Nisan 2019). M87 galaksisinin merkezinde; 5.000 ışık yılı uzunluğunda bir madde fıskiyesi (jet) püskürtüyor."),
     dict(id="Cyg X-1", tr="Kuğu X-1", k="bh", ra=299.59031556, de=35.20160681, m=21.2, me=2.2,
          d=2220, d_e=180, pb=5.599829, comp="HDE 226868, mavi süperdev (O9.7 Iab, ~41 Güneş kütlesi)",
@@ -325,6 +349,97 @@ NEUTRON_STARS = [
          note="İki nötron yıldızının birleşmesi: kütleçekim dalgasıyla ve ışıkla birlikte görülen ilk olay (17 Ağustos 2017). Patlamada (kilonova) altın ve platin gibi ağır elementler oluştu."),
 ]
 
+
+# ------------------------------------------------------------------------ English
+# Sitenin İngilizce görünümü için: ad (en), not (note_en) ve yoldaş açıklaması (comp_en). Anahtar, çıktıdaki
+# kimlik. Türkçe eş adlar (tr_alias) yalnızca Türkçe kartta gösterilir; ikisi de aranabilir.
+EN_TEXT = {
+    "Sgr A*": dict(en="Sagittarius A*", note_en="The supermassive black hole at the centre of the Milky Way. It was weighed from the orbits of the stars around it (S2 and others); Genzel and Ghez received the 2020 Nobel Prize in Physics for this work. Its first image was published by the Event Horizon Telescope in 2022."),
+    "M87*": dict(note_en="The first black hole ever imaged (Event Horizon Telescope, April 2019). It sits at the centre of the galaxy M87 and launches a jet of matter 5,000 light years long."),
+    "Cyg X-1": dict(en="Cygnus X-1", comp_en="HDE 226868, a blue supergiant (O9.7 Iab, ~41 solar masses)",
+                    note_en="The first object accepted as a black hole (1971–72). It pulls matter from its blue supergiant companion; the matter heats up and shines in X-rays."),
+    "V404 Cyg": dict(en="V404 Cygni", comp_en="a K-type subgiant star",
+                     note_en="The first black hole whose distance was measured directly, by radio parallax. It had large outbursts in 1938, 1989 and 2015."),
+    "A0620-00": dict(en="A0620-00 (V616 Monocerotis)", comp_en="a K-type dwarf star",
+                     note_en="One of the nearest known black holes; found through its X-ray outburst in 1975."),
+    "Gaia BH1": dict(comp_en="a Sun-like G-type star (0.93 solar masses)",
+                     note_en="The nearest known black hole. A \"dormant\" black hole that does not shine in X-rays: Gaia found it from the small wobble of its companion star on the sky."),
+    "Gaia BH2": dict(comp_en="a red giant star (1.07 solar masses)",
+                     note_en="The second dormant black hole Gaia found from a star's wobble; its companion is a red giant that orbits it every 3.5 years."),
+    "Gaia BH3": dict(comp_en="a metal-poor giant star (0.76 solar masses)",
+                     note_en="The most massive known black hole of stellar origin in the Milky Way (33 times the Sun); found while the Gaia DR4 data were being prepared."),
+    "GRS 1915+105": dict(comp_en="a K-type giant star",
+                         note_en="A microquasar: jets that seem to move faster than light (apparent superluminal motion) were seen in the Milky Way for the first time in this one (Mirabel & Rodríguez 1994)."),
+    "MAXI J1820+070": dict(comp_en="a K-type dwarf star",
+                           note_en="During its 2018 outburst it was one of the brightest X-ray sources in the sky."),
+    "M33 X-7": dict(comp_en="an O-type giant star (~70 solar masses)",
+                    note_en="A black hole of stellar origin in another galaxy (the Triangulum Galaxy, M33); its companion eclipses it every 3.45 days."),
+    "LMC X-1": dict(comp_en="an O-type giant star",
+                    note_en="A persistently bright black hole X-ray binary in the Large Magellanic Cloud."),
+    "XTE J1550-564": dict(comp_en="a K-type subgiant star"),
+    "GRO J1655-40": dict(comp_en="an F-type subgiant star"),
+    "TON 618": dict(note_en="One of the most massive known black holes: about 66 billion times the Sun. A quasar: the disc of matter around it outshines a whole galaxy hundreds of times over."),
+    "3C 273": dict(note_en="The first quasar identified (Schmidt 1963) and the brightest quasar in the sky (about magnitude 12.9): one of the most distant objects a small telescope can show."),
+    "Sco X-1": dict(en="Scorpius X-1", comp_en="a low-mass star (V818 Sco)",
+                    note_en="The first X-ray source found outside the Solar System (Giacconi et al. 1962; 2002 Nobel Prize in Physics). A neutron star pulling matter from its companion."),
+    "Her X-1": dict(en="Hercules X-1", comp_en="HZ Her, an A–F-type star",
+                    note_en="An X-ray pulsar that spins once every 1.24 seconds while pulling matter from its companion."),
+    "Cen X-3": dict(en="Centaurus X-3", comp_en="V779 Cen, an O-type giant star",
+                    note_en="The first X-ray pulsar found (Uhuru satellite, 1971)."),
+    "RX J1856.5-3754": dict(note_en="One of the nearest neutron stars to us, alone with no companion; it shines with thermal X-rays from its surface (one of the \"Magnificent Seven\")."),
+    "Cas A NS": dict(en="Cassiopeia A neutron star",
+                     note_en="The young neutron star at the centre of the remnant of the Cassiopeia A supernova, which exploded about 350 years ago; found in Chandra's first image (1999)."),
+    "GW170817": dict(note_en="A merger of two neutron stars: the first event seen both in gravitational waves and in light (17 August 2017). The explosion (a kilonova) made heavy elements such as gold and platinum."),
+    "PSR J0437-4715": dict(note_en="The nearest and brightest millisecond pulsar; it orbits with a white dwarf companion."),
+    "PSR J0534+2200": dict(en="Crab Pulsar", note_en="The neutron star left by the supernova Chinese astronomers recorded in 1054, at the centre of the Crab Nebula (M1). It spins 30 times a second."),
+    "PSR J0633+1746": dict(en="Geminga", note_en="Very faint in radio but one of the brightest gamma-ray sources in the sky; left by a supernova ~300,000 years ago."),
+    "PSR J0737-3039A": dict(en="Double Pulsar (A)", note_en="The fast-spinning member of the only known double pulsar system; it provides one of the tightest tests of general relativity."),
+    "PSR J0737-3039B": dict(en="Double Pulsar (B)", note_en="The slowly spinning member of the Double Pulsar system."),
+    "PSR J0740+6620": dict(note_en="One of the heaviest neutron stars with a directly measured mass: 2.08 solar masses (Fonseca et al. 2021)."),
+    "PSR J0835-4510": dict(en="Vela Pulsar", note_en="Inside the Vela supernova remnant in the constellation Vela; its spin now and then suddenly speeds up (a \"glitch\")."),
+    "PSR J0952-0607": dict(note_en="The most massive neutron star measured (about 2.35 solar masses; Romani et al. 2022). A \"black widow\" pulsar that is evaporating its companion."),
+    "PSR J1300+1240": dict(en="PSR B1257+12 (first exoplanets)", note_en="The first planets found outside the Solar System orbit this pulsar (Wolszczan & Frail 1992). The pulsar's IAU name is \"Lich\"."),
+    "PSR J1748-2446ad": dict(en="Fastest-spinning pulsar", note_en="The fastest-spinning known neutron star: 716 turns a second. In the globular cluster Terzan 5."),
+    "SGR 1806-20": dict(note_en="A magnetar. Its giant flare of 27 December 2004 was the strongest burst of radiation ever seen from outside the Solar System; it even disturbed the Earth's upper atmosphere."),
+    "PSR J1915+1606": dict(en="Hulse–Taylor binary pulsar", note_en="The shrinking of its orbit was the first indirect evidence of gravitational waves (1993 Nobel Prize in Physics)."),
+    "PSR J1921+2153": dict(en="PSR B1919+21 (first pulsar)", note_en="The first pulsar found: Jocelyn Bell Burnell and Antony Hewish, 1967. Its regular pulses were first jokingly called \"Little Green Men\" (LGM-1)."),
+    "PSR J1935+2154": dict(en="SGR J1935+2154", note_en="A magnetar. On 28 April 2020 it became the source of the first fast radio burst (FRB) seen from the Milky Way."),
+}
+TR_ALIAS = {"Sgr A*": ["Samanyolu'nun merkezi", "Galaktik merkez"], "M87*": ["Başak A kara deliği"]}
+
+
+def add_english(rec):
+    """İngilizce ad ve notlar; Türkçe eş adlar ayrı alana (yalnız Türkçe kartta görünür)."""
+    rec.update(EN_TEXT.get(rec["id"], {}))
+    tr_al = TR_ALIAS.get(rec["id"])
+    if tr_al:
+        rec["alias"] = [a for a in rec.get("alias", []) if a not in tr_al]
+        rec["tr_alias"] = list(tr_al)
+    return rec
+
+
+def patch_english(folder):
+    """Var olan compact.json ve deep_sky.json'a İngilizce alanları ekle (tabloları yeniden indirmeden)."""
+    path = Path(folder) / "compact.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for rec in data["objects"]:
+        add_english(rec)
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    n_comp = sum(1 for r in data["objects"] if any(k in r for k in ("en", "note_en", "comp_en")))
+    path = Path(folder) / "deep_sky.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cols, n_dso = data["columns"], 0
+    for row in data["objects"]:
+        oid = row[cols.index("id")]
+        if oid not in EN_TITLE:
+            continue
+        if len(row) <= len(cols):                     # sondaki boş sütunlar atılmış, ek alan yok
+            row.extend([None] * (len(cols) - len(row)))
+            row.append({})
+        row[len(cols)]["ent"] = EN_TITLE[oid]
+        n_dso += 1
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return n_comp, n_dso
 
 # ----------------------------------------------------------------------------- helpers
 def hms(s):
@@ -869,6 +984,8 @@ def dso_record(o):
         ext["tr"] = TR[o["name"]]
     elif o.get("tr"):
         ext["tr"] = o["tr"]
+    if o["name"] in EN_TITLE:
+        ext["ent"] = EN_TITLE[o["name"]]
     cat = [x.strip() for x in (row.get("Identifiers") or "").split(",") if x.strip()]
     cald = [int(mm.group(1)) for x in cat for mm in [re.match(r"^C\s*0*(\d+)$", x)] if mm]
     if cald:
@@ -1263,7 +1380,14 @@ def main():
     ap.add_argument("--tables", default="sky-tables", help="folder from tools/fetch_sky_tables.py")
     ap.add_argument("--out", default=str(ROOT / "web" / "data"))
     ap.add_argument("--links", action="store_true", help="list the catalogue names given to OpenNGC objects")
+    ap.add_argument("--patch-english", action="store_true",
+                    help="only add the English names, titles and notes (EN_TEXT, EN_TITLE) to compact.json and deep_sky.json "
+                         "already in --out, then stop")
     args = ap.parse_args()
+    if args.patch_english:
+        n_comp, n_dso = patch_english(args.out)
+        print(f"English text added to {n_comp} compact objects and {n_dso} deep-sky titles in {args.out}")
+        return 0
     tables = Path(args.tables)
     cons = Constellations(tables)
     if not cons.rows:
@@ -1287,6 +1411,8 @@ def main():
     comp, cstats = build_compact(tables)
     for c in comp:
         c["con"] = cons(c["ra"], c["de"])
+    for c in comp:
+        add_english(c)
     (out / "compact.json").write_text(json.dumps({"meta": {"sources": SOURCES, "built_from": "tools/build_sky_objects.py",
                                                            "atnf_version": cstats.get("atnf_version")},
                                                   "objects": comp}, ensure_ascii=False, separators=(",", ":")),

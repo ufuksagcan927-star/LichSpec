@@ -14,6 +14,7 @@
  */
 (function (global) {
   "use strict";
+  const { L } = global.LichI18n;
 
   let mode = "static";
 
@@ -185,10 +186,10 @@
         return parseTsv(txt);
       } catch (e) {
         clearTimeout(t);
-        lastErr = e.name === "AbortError" ? new Error("zaman aşımı") : e;
+        lastErr = e.name === "AbortError" ? new Error(L("zaman aşımı", "timed out")) : e;
       }
     }
-    throw new Error("VizieR'e ulaşılamadı (" + (lastErr && lastErr.message) + ")");
+    throw new Error(L("VizieR'e ulaşılamadı (", "VizieR could not be reached (") + (lastErr && lastErr.message) + ")");
   }
 
   function sepArcsec(ra1, de1, ra2, de2) {
@@ -311,7 +312,7 @@
     const pos = ra != null && dec != null ? { "-c": coo(ra, dec), "-c.rs": String(rArcsec) } : {};
     const q = (table) => vizier({ "-source": table, ...pos, "Source": String(id), "-out.all": "1", "-out.max": "1" });
     const [main, par] = await Promise.all([q(T_MAIN), q(T_PARAM).catch(() => [])]);
-    if (!main.length) throw new Error("kaynak bulunamadı");
+    if (!main.length) { const e = new Error(L("kaynak bulunamadı", "source not found")); e.code = "NOT_FOUND"; throw e; }
     // Ana tablo ve parametre tablosunda aynı adlı sütunlar (Teff, logg…) farklı şeyler
     // olabilir; ana tablonun GSP-Phot değerleri önce gelsin, parametre tablosu eksikleri doldursun.
     const a = fromVizier(main[0]);

@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const D = window.Draugr;
+  const { L, EN, locale } = window.LichI18n;
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -36,7 +37,7 @@
     // Adı yazılan parlak yıldızlardan biri daha parlak bir komşusunun dibindeyse (α Cen A/B) adı yazılmaz
     const labelled = STARS.filter((s) => s.name && s.v < 2.6).sort((a, b) => a.v - b.v);
     labelled.forEach((s, i) => { if (labelled.slice(0, i).some((b) => angSep(s.ra, s.dec, b.ra, b.dec) < 0.05)) s._nolabel = true; });
-    $("#star-count").textContent = STARS.length.toLocaleString("tr-TR");
+    $("#star-count").textContent = STARS.length.toLocaleString(locale);
   }
 
   async function loadConstellations() {
@@ -238,7 +239,7 @@
     });
 
     // Ufuk, yer, yönler, takımyıldızlar
-    sky = LichSky.create(aladin, $("#aladin"), CONS, D.CON_TR, { onChange: updateStatus, groundAlpha: savedGround() });
+    sky = LichSky.create(aladin, $("#aladin"), CONS, D.CON_NAME, { onChange: updateStatus, groundAlpha: savedGround() });
     sky.addLayer(LichDeep.layer);                 // galaksiler, bulutsular, kümeler, kara delikler, pulsarlar
     moveAladinLogo();
 
@@ -253,16 +254,18 @@
   /** Durum satırı: ufuk açıkken nereye baktığın, kapalıyken gök koordinatı. */
   function updateStatus(v) {
     const fovTxt = v.fov >= 1 ? D.fmt(v.fov, v.fov >= 10 ? 0 : 1) + "°" : D.fmt(v.fov * 60, 1) + "′";
+    const alt = D.fmt(Math.abs(v.alt), 0);
     $("#sky-status").textContent = sky && sky.horizon
-      ? `${cap(v.dir)} yönüne, ufkun ${D.fmt(Math.abs(v.alt), 0)}° ${v.alt >= 0 ? "üstüne" : "altına"} bakıyorsun · görüş alanı ${fovTxt}`
-      : `RA ${D.fmt(v.ra, 2)}°  Dec ${D.fmt(v.dec, 2)}° · görüş alanı ${fovTxt}`;
+      ? L(`${cap(v.dir)} yönüne, ufkun ${alt}° ${v.alt >= 0 ? "üstüne" : "altına"} bakıyorsun · görüş alanı ${fovTxt}`,
+        `Looking ${v.dir}, ${alt}° ${v.alt >= 0 ? "above" : "below"} the horizon · field of view ${fovTxt}`)
+      : `RA ${D.fmt(v.ra, 2)}°  Dec ${D.fmt(v.dec, 2)}° · ${L("görüş alanı", "field of view")} ${fovTxt}`;
   }
-  const cap = (t) => t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1);
+  const cap = (t) => t.charAt(0).toLocaleUpperCase(locale) + t.slice(1);
 
   function updatePlace() {
     if (!sky) return;
     const p = sky.place;
-    const t = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const t = new Date().toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
     $("#place-name").textContent = p.name;
     $("#place-time").textContent = t;
   }
@@ -368,15 +371,17 @@
     const badge = gaiaBadge();
     if (fov > GAIA_HIPS_MAX_FOV) {
       gaiaHips.hide();
-      badge.textContent = `Gaia DR3'ün 1,8 milyar yıldızını görmek için ${D.fmt(GAIA_HIPS_MAX_FOV, 0)}°'nin altına yakınlaş`;
+      badge.textContent = L(`Gaia DR3'ün 1,8 milyar yıldızını görmek için ${D.fmt(GAIA_HIPS_MAX_FOV, 0)}°'nin altına yakınlaş`,
+        `Zoom in below ${D.fmt(GAIA_HIPS_MAX_FOV, 0)}° to see the 1.8 billion stars of Gaia DR3`);
       badge.className = "gaia-status hint";
       return;
     }
     gaiaHips.show();
     const n = hipsSourcesInView();
     badge.textContent = n
-      ? `Gaia DR3: bu görünümde ${n.toLocaleString("tr-TR")} yıldız yüklü · yakınlaştıkça daha sönükleri gelir`
-      : "Gaia DR3 karoları yükleniyor…";
+      ? L(`Gaia DR3: bu görünümde ${n.toLocaleString(locale)} yıldız yüklü · yakınlaştıkça daha sönükleri gelir`,
+        `Gaia DR3: ${n.toLocaleString(locale)} stars loaded in this view · fainter ones come as you zoom in`)
+      : L("Gaia DR3 karoları yükleniyor…", "Loading Gaia DR3 tiles…");
     badge.className = n ? "gaia-status ok" : "gaia-status busy";
     if (!n) { clearTimeout(gaiaTimer); gaiaTimer = setTimeout(updateGaiaHips, 1500); }
   }
@@ -406,7 +411,9 @@
       if (gaiaLoaded) { gaiaCat.removeAll(); gaiaLoaded = null; }
       gaiaSeq++;
       const need = fov[0] * maxR / (view * 1.15);
-      badge.textContent = `Gaia DR3'ün 1,8 milyar yıldızını görmek için görüş alanı ${need >= 1 ? D.fmt(need, 1) + "°" : D.fmt(need * 60, 0) + "′"} olana dek yakınlaş`;
+      const needTxt = need >= 1 ? D.fmt(need, 1) + "°" : D.fmt(need * 60, 0) + "′";
+      badge.textContent = L(`Gaia DR3'ün 1,8 milyar yıldızını görmek için görüş alanı ${needTxt} olana dek yakınlaş`,
+        `Zoom in to a field of view of ${needTxt} to see the 1.8 billion stars of Gaia DR3`);
       badge.className = "gaia-status hint";
       return;
     }
@@ -417,9 +424,8 @@
     }
     const r = Math.min(maxR, view * 1.3);
     const seq = ++gaiaSeq;
-    badge.textContent = LichData.mode === "server"
-      ? "Gaia DR3 bu alan için sorgulanıyor…"
-      : "Gaia DR3 bu alan için sorgulanıyor… (10–20 sn sürebilir)";
+    badge.textContent = L("Gaia DR3 bu alan için sorgulanıyor…", "Querying Gaia DR3 for this field…")
+      + (LichData.mode === "server" ? "" : L(" (10–20 sn sürebilir)", " (this can take 10–20 s)"));
     badge.className = "gaia-status busy";
     try {
       const res = await LichData.field(ra, dec, r, GAIA_N);
@@ -428,15 +434,16 @@
       gaiaLoaded = { ra, dec, r, complete: res.complete };
       gaiaCat.removeAll();
       gaiaCat.addSources(src.map((g) => A.source(g.ra, g.dec, { gaia: g, name: `Gaia DR3 ${g.source_id}` })));
-      const n = src.length, N = n.toLocaleString("tr-TR");
+      const n = src.length, N = n.toLocaleString(locale);
       const faint = n ? src.reduce((m, g) => Math.max(m, g.phot_g_mean_mag ?? 0), 0) : null;
       badge.textContent = res.complete
-        ? `Gaia DR3: bu alandaki ${N} yıldızın hepsi`
-        : `Gaia DR3: bu alanın en parlak ${N} yıldızı (G ≤ ${D.fmt(faint, 1)}) · daha sönükler için yakınlaş`;
+        ? L(`Gaia DR3: bu alandaki ${N} yıldızın hepsi`, `Gaia DR3: all ${N} stars in this field`)
+        : L(`Gaia DR3: bu alanın en parlak ${N} yıldızı (G ≤ ${D.fmt(faint, 1)}) · daha sönükler için yakınlaş`,
+          `Gaia DR3: the brightest ${N} stars in this field (G ≤ ${D.fmt(faint, 1)}) · zoom in for fainter ones`);
       badge.className = "gaia-status ok";
     } catch (e) {
       if (seq !== gaiaSeq) return;
-      badge.textContent = "Gaia DR3'e şu an ulaşılamıyor: " + e.message;
+      badge.textContent = L("Gaia DR3'e şu an ulaşılamıyor: ", "Gaia DR3 cannot be reached right now: ") + e.message;
       badge.className = "gaia-status err";
     }
   }
@@ -450,7 +457,7 @@
       if (cur === String(g.source_id)) showStar(gaiaToStar({ ...g, ...full }), { goto: false, keepScroll: true });
     } catch (e) {
       const el = $("#gaia-detail-status");
-      if (el) el.textContent = "Ayrıntılı Gaia parametreleri alınamadı: " + e.message;
+      if (el) el.textContent = L("Ayrıntılı Gaia parametreleri alınamadı: ", "Could not get the detailed Gaia parameters: ") + e.message;
     }
   }
 
@@ -473,8 +480,11 @@
     if (lowered) setGround(GROUND_DEFAULT, false);
     const lat = sky.place.lat;
     const never = 90 - Math.abs(lat - dec) < 0;                     // en yükseğe çıktığında bile ufkun altında
-    return `<p class="note horizon-note">Şu an ufkun ${D.fmt(-alt, 0)}° altında, onu yerin içinden görüyorsun${lowered ? " (yer yarı saydama alındı)" : ""}.`
-      + (never ? ` Bulunduğun enlemden (${D.fmt(Math.abs(lat), 0)}° ${lat >= 0 ? "K" : "G"}) hiç doğmaz.` : "") + `</p>`;
+    const deg = D.fmt(-alt, 0), latTxt = `${D.fmt(Math.abs(lat), 0)}° ${lat >= 0 ? L("K", "N") : L("G", "S")}`;
+    return `<p class="note horizon-note">`
+      + L(`Şu an ufkun ${deg}° altında, onu yerin içinden görüyorsun${lowered ? " (yer yarı saydama alındı)" : ""}.`,
+        `It is ${deg}° below the horizon right now; you are seeing it through the ground${lowered ? " (the ground was made see-through)" : ""}.`)
+      + (never ? L(` Bulunduğun enlemden (${latTxt}) hiç doğmaz.`, ` It never rises at your latitude (${latTxt}).`) : "") + `</p>`;
   }
 
   // -------------------------------------------------------------- yardımcılar
@@ -506,10 +516,21 @@
 
   /** Gaia RVS tayfı değerleri neden kullanılmadı (Draugr.cleanSpec). */
   function specSkipNote({ why, teff, logg }) {
-    const val = `${D.fmtInt(teff)} K${logg != null ? ` ve log g ${D.fmt(logg, 2)}` : ""}`;
+    const val = `${D.fmtInt(teff)} K${logg != null ? `${L(" ve", " and")} log g ${D.fmt(logg, 2)}` : ""}`;
     return why === "fixed"
-      ? `Gaia RVS tayfının verdiği ${val} kullanılmadı: bu, Gaia'nın soğuk K ve M yıldızlarına koyduğu ortak sabit değer, ölçüm değil.`
-      : `Gaia RVS tayfının verdiği ${val} kullanılmadı: 3.500 K ve altında Gaia'nın tayf modeli güvenilir aralığının dışında kalıyor (kırmızı cücelerde yüzey çekimini ve metal bolluğunu çoğu zaman çok düşük buluyor).`;
+      ? L(`Gaia RVS tayfının verdiği ${val} kullanılmadı: bu, Gaia'nın soğuk K ve M yıldızlarına koyduğu ortak sabit değer, ölçüm değil.`,
+        `The ${val} from the Gaia RVS spectrum was not used: it is the fixed value Gaia gives to cool K and M stars, not a measurement.`)
+      : L(`Gaia RVS tayfının verdiği ${val} kullanılmadı: 3.500 K ve altında Gaia'nın tayf modeli güvenilir aralığının dışında kalıyor (kırmızı cücelerde yüzey çekimini ve metal bolluğunu çoğu zaman çok düşük buluyor).`,
+        `The ${val} from the Gaia RVS spectrum was not used: at 3,500 K and below, Gaia's spectral model is outside its reliable range (for red dwarfs it often finds far too low a surface gravity and metallicity).`);
+  }
+
+  const CALC = L("hesaplandı", "calculated"), MAG = L("kadir", "mag");
+  const TR_LETTERS = /[çğıİşÇĞŞ]/;                  // yalnız Türkçede olan harfler (ö, ü Almanca adlarda da var)
+  /** Kartlardaki "Şu an (yer)" satırı: ufkun üstünde mi, hangi yönde. */
+  const nowLabel = () => L(`Şu an (${esc(sky.place.name)})`, `Now (${esc(sky.place.name)})`);
+  function nowText(h) {
+    return h.alt > 0 ? L(`ufkun ${D.fmt(h.alt, 0)}° üstünde, ${sky.dirName(h.az)} yönünde`, `${D.fmt(h.alt, 0)}° above the horizon, in the ${sky.dirName(h.az)}`)
+      : L("ufkun altında, şu an görünmüyor", "below the horizon, not visible right now");
   }
 
   // -------------------------------------------------------------- yıldız kartı
@@ -521,48 +542,47 @@
     const ids = (s._origin === "gaia"
       ? [s.name && s.gaia ? `Gaia DR3 ${s.gaia}` : null]
       : [s.desig && s.name ? s.desig : null, s.hip ? `HIP ${s.hip}` : null, s.hd ? `HD ${s.hd}` : null, s.gaia ? `Gaia DR3 ${s.gaia}` : null]).filter(Boolean);
-    // diğer adları: Türkçe ad, yaygın adlar, Gliese / değişen yıldız adları
-    const aka = [s.tr, ...(s.alias || [])].filter((x) => x && x !== s.name && x !== s.desig).slice(0, 6);
+    // diğer adları: Türkçe ad (yalnız Türkçede), yaygın adlar, Gliese / değişen yıldız adları; eş adlardaki
+    // Türkçe adlar (Polaris'in Demirkazık'ı, Kuzey Yıldızı'sı) İngilizce kartta çıkmaz, aramada yine bulunur
+    const aka = [EN ? null : s.tr, ...(s.alias || []).filter((x) => !EN || !TR_LETTERS.test(x))]
+      .filter((x) => x && x !== s.name && x !== s.desig).slice(0, 6);
 
     const facts = [];
     const fact = (k, v, src) => facts.push(`<dt>${k}</dt><dd>${v}${src ? `<span class="src">${esc(src)}</span>` : ""}</dd>`);
-    if (sky) {
-      const h = sky.altaz(s.ra, s.dec);
-      fact(`Şu an (${esc(sky.place.name)})`, h.alt > 0
-        ? `ufkun ${D.fmt(h.alt, 0)}° üstünde, ${sky.dirName(h.az)} yönünde`
-        : `ufkun altında, şu an görünmüyor`, "hesaplandı");
-    }
-    fact("Koordinat", `${hms(s.ra)} &nbsp; ${dms(s.dec)}`);
-    if (s.v != null) fact("Parlaklık (V)", `${D.fmt(s.v, 2)} kadir`, "Hipparcos");
-    if (s.g != null) fact("Parlaklık (G)", `${D.fmt(s.g, 2)} kadir`, "Gaia DR3");
-    if (s.bprp != null) fact("Renk (BP−RP)", D.fmt(s.bprp, 2), "Gaia DR3");
-    if (s.bv != null) fact("Renk (B−V)", D.fmt(s.bv, 2), "Hipparcos");
-    if (d.dist_ly) fact("Uzaklık", `${D.fmtDist(d.dist_ly)} ışık yılı`, d.src.dist);
-    if (s.sp) fact("Tayf türü", esc(s.sp), s._origin === "gaia" ? "Gaia ESP-HS (yalnız sınıf)" : "Hipparcos");
-    if (d.teff) fact("Sıcaklık", `${d.teff_est ? "≈ " : ""}${D.fmtInt(d.teff)} K`, d.src.teff);
-    if (s.logg_s ?? s.logg) fact("Yüzey çekimi", `log g = ${D.fmt(s.logg_s ?? s.logg, 2)}`, s.logg_s != null ? "Gaia RVS" : "Gaia fotometri");
-    if (s.rad) fact("Yarıçap", `${D.fmt(s.rad, 2)} R☉`, "Gaia DR3");
-    if (d.absmag != null) fact("Mutlak kadir", `≈ ${D.fmt(d.absmag, 2)}`, "hesaplandı");
-    if (s.lumf != null) fact("Işınım gücü", `${D.fmt(s.lumf, s.lumf < 10 ? 2 : 0)} L☉`, "Gaia FLAME");
-    if (s.mass != null) fact("Kütle", `${D.fmt(s.mass, 2)} M☉`, "Gaia FLAME");
-    if (s.age != null) fact("Yaş", `${D.fmt(s.age, 1)} milyar yıl`, "Gaia FLAME");
-    if (s.rv != null) fact("Dikine hız", `${D.fmt(s.rv, 1)} km/s ${s.rv < 0 ? "(yaklaşıyor)" : "(uzaklaşıyor)"}`, "Gaia RVS");
-    if (s.pmra != null && s.pmdec != null) fact("Öz hareket", `${D.fmt(Math.hypot(s.pmra, s.pmdec), 1)} mas/yıl`, "Gaia DR3");
-    if (s.ruwe != null && s.ruwe > 1.4) fact("RUWE", `${D.fmt(s.ruwe, 2)} (çift yıldız olabilir)`, "Gaia DR3");
+    if (sky) fact(nowLabel(), nowText(sky.altaz(s.ra, s.dec)), CALC);
+    fact(L("Koordinat", "Coordinates"), `${hms(s.ra)} &nbsp; ${dms(s.dec)}`);
+    if (s.v != null) fact(L("Parlaklık (V)", "Brightness (V)"), `${D.fmt(s.v, 2)} ${MAG}`, "Hipparcos");
+    if (s.g != null) fact(L("Parlaklık (G)", "Brightness (G)"), `${D.fmt(s.g, 2)} ${MAG}`, "Gaia DR3");
+    if (s.bprp != null) fact(L("Renk (BP−RP)", "Colour (BP−RP)"), D.fmt(s.bprp, 2), "Gaia DR3");
+    if (s.bv != null) fact(L("Renk (B−V)", "Colour (B−V)"), D.fmt(s.bv, 2), "Hipparcos");
+    if (d.dist_ly) fact(L("Uzaklık", "Distance"), `${D.fmtDist(d.dist_ly)} ${L("ışık yılı", "light years")}`, d.src.dist);
+    if (s.sp) fact(L("Tayf türü", "Spectral type"), esc(s.sp), s._origin === "gaia" ? L("Gaia ESP-HS (yalnız sınıf)", "Gaia ESP-HS (class only)") : "Hipparcos");
+    if (d.teff) fact(L("Sıcaklık", "Temperature"), `${d.teff_est ? "≈ " : ""}${D.fmtInt(d.teff)} K`, d.src.teff);
+    if (s.logg_s ?? s.logg) fact(L("Yüzey çekimi", "Surface gravity"), `log g = ${D.fmt(s.logg_s ?? s.logg, 2)}`, s.logg_s != null ? "Gaia RVS" : L("Gaia fotometri", "Gaia photometry"));
+    if (s.rad) fact(L("Yarıçap", "Radius"), `${D.fmt(s.rad, 2)} R☉`, "Gaia DR3");
+    if (d.absmag != null) fact(L("Mutlak kadir", "Absolute magnitude"), `≈ ${D.fmt(d.absmag, 2)}`, CALC);
+    if (s.lumf != null) fact(L("Işınım gücü", "Luminosity"), `${D.fmt(s.lumf, s.lumf < 10 ? 2 : 0)} L☉`, "Gaia FLAME");
+    if (s.mass != null) fact(L("Kütle", "Mass"), `${D.fmt(s.mass, 2)} M☉`, "Gaia FLAME");
+    if (s.age != null) fact(L("Yaş", "Age"), `${D.fmt(s.age, 1)} ${L("milyar yıl", "billion years")}`, "Gaia FLAME");
+    if (s.rv != null) fact(L("Dikine hız", "Radial velocity"), `${D.fmt(s.rv, 1)} km/s ${s.rv < 0 ? L("(yaklaşıyor)", "(approaching)") : L("(uzaklaşıyor)", "(receding)")}`, "Gaia RVS");
+    if (s.pmra != null && s.pmdec != null) fact(L("Öz hareket", "Proper motion"), `${D.fmt(Math.hypot(s.pmra, s.pmdec), 1)} ${L("mas/yıl", "mas/yr")}`, "Gaia DR3");
+    if (s.ruwe != null && s.ruwe > 1.4) fact("RUWE", `${D.fmt(s.ruwe, 2)} ${L("(çift yıldız olabilir)", "(may be a double star)")}`, "Gaia DR3");
 
     // Poltergeist bölümü
     const lines = (D.LINES[d.cls] || []).map(([el, desc]) => `<li><b>${esc(el)}</b><span>${esc(desc)}</span></li>`).join("");
     let comp = "";
     if (d.X != null) {
       const pct = (x) => (x * 100).toFixed(1);
+      const per = (t) => L(`%${t}`, `${t}%`);
       comp = `
-        <div class="bar" title="Kütlece bileşim (yaklaşık)">
+        <div class="bar" title="${L("Kütlece bileşim (yaklaşık)", "Composition by mass (approximate)")}">
           <span style="width:${pct(d.X)}%;background:#7a4dff"></span>
           <span style="width:${pct(d.Y)}%;background:#19c9d4"></span>
           <span style="width:${Math.max(0.6, d.Z * 100)}%;background:#ff4f9a"></span>
         </div>
-        <div class="bar-legend"><span><i style="background:#7a4dff"></i>H %${pct(d.X)}</span><span><i style="background:#19c9d4"></i>He %${pct(d.Y)}</span><span><i style="background:#ff4f9a"></i>Metaller %${(d.Z * 100).toFixed(2)}</span></div>
-        <p class="note">Kütlece yüzey bileşimi, ölçülen [M/H] = ${D.fmt(d.mh, 2)} değerinden hesaplandı (${esc(d.src.mh)}; Z☉ = 0,0134, ΔY/ΔZ ≈ 1,4).</p>`;
+        <div class="bar-legend"><span><i style="background:#7a4dff"></i>H ${per(pct(d.X))}</span><span><i style="background:#19c9d4"></i>He ${per(pct(d.Y))}</span><span><i style="background:#ff4f9a"></i>${L("Metaller", "Metals")} ${per((d.Z * 100).toFixed(2))}</span></div>
+        <p class="note">${L(`Kütlece yüzey bileşimi, ölçülen [M/H] = ${D.fmt(d.mh, 2)} değerinden hesaplandı (${esc(d.src.mh)}; Z☉ = 0,0134, ΔY/ΔZ ≈ 1,4).`,
+    `Surface composition by mass, calculated from the measured [M/H] = ${D.fmt(d.mh, 2)} (${esc(d.src.mh)}; Z☉ = 0.0134, ΔY/ΔZ ≈ 1.4).`)}</p>`;
     }
     const abund = [["[Fe/M]", s.fem], ["[α/Fe]", s.alpha], ["[Mg/Fe]", s.mg], ["[Ca/Fe]", s.ca], ["[Si/Fe]", s.si], ["[Ti/Fe]", s.ti]].filter(([, v]) => v != null);
     const abundHtml = abund.length ? `<dl class="facts" style="margin-top:10px">${abund.map(([k, v]) => `<dt>${k}</dt><dd>${D.fmt(v, 2)}<span class="src">Gaia RVS</span></dd>`).join("")}</dl>` : "";
@@ -579,39 +599,40 @@
       </div>
       ${hid}
       <div class="chips">
-        ${d.info ? `<span class="chip">${esc(d.info.name)}${d.cls_est ? " (tahmini)" : ""}</span>` : ""}
+        ${d.info ? `<span class="chip">${esc(d.info.name)}${d.cls_est ? L(" (tahmini)", " (estimated)") : ""}</span>` : ""}
         ${d.lum ? `<span class="chip">${esc(d.lum.name)}</span>` : ""}
-        ${s.con && D.CON_TR[s.con] ? `<span class="chip">${esc(D.CON_TR[s.con])}</span>` : ""}
-        ${s.var ? `<span class="chip est">değişen yıldız</span>` : ""}
+        ${s.con && D.CON_NAME[s.con] ? `<span class="chip">${esc(D.CON_NAME[s.con])}</span>` : ""}
+        ${s.var ? `<span class="chip est">${L("değişen yıldız", "variable star")}</span>` : ""}
       </div>
 
       <div class="section">
-        <h3>Anlatım <span class="tag draugr">Draugr · şablon</span></h3>
+        <h3>${NARRATION}</h3>
         <div class="narration">${D.narrate(s, d).map((p) => `<p>${p}</p>`).join("")}</div>
       </div>
 
       <div class="section">
-        <h3>Ölçülen veriler</h3>
+        <h3>${L("Ölçülen veriler", "Measured data")}</h3>
         <dl class="facts">${facts.join("")}</dl>
         ${s._spec_skip ? `<p class="note">${specSkipNote(s._spec_skip)}</p>` : ""}
       </div>
 
       <div class="section">
-        <h3>Madde tahmini <span class="tag polter">Poltergeist · ön sürüm</span></h3>
+        <h3>${L("Madde tahmini", "Composition estimate")} <span class="tag polter">${L("Poltergeist · ön sürüm", "Poltergeist · preview")}</span></h3>
         ${comp}
         ${abundHtml}
-        ${lines ? `<p class="note" style="margin:10px 0 6px">${esc(d.info?.name || "")} bir yıldızın tayfında beklenen baskın çizgiler:</p><ul class="lines">${lines}</ul>` : ""}
-        <p class="note">Çizgi listesi tayf sınıfından beklenen tipik imzalardır, bu yıldızın tayfından ölçülmedi. Poltergeist modeli bağlandığında burası gerçek tayf ölçümüyle dolacak.</p>
+        ${lines ? `<p class="note" style="margin:10px 0 6px">${L(`${esc(d.info?.name || "")} bir yıldızın tayfında beklenen baskın çizgiler:`, `Dominant lines expected in the spectrum of ${esc(D.starKind(d.info))}:`)}</p><ul class="lines">${lines}</ul>` : ""}
+        <p class="note">${L("Çizgi listesi tayf sınıfından beklenen tipik imzalardır, bu yıldızın tayfından ölçülmedi. Poltergeist modeli bağlandığında burası gerçek tayf ölçümüyle dolacak.",
+    "These lines are the typical signatures expected from the spectral class; they were not measured in this star's spectrum. Once the Poltergeist model is connected, real spectral measurements will appear here.")}</p>
       </div>
 
       ${s._origin === "gaia" ? "" : `<div class="section">
-        <h3>Gaia DR3 canlı <span class="tag phob">arşiv</span></h3>
-        <div id="gaia-live"><button class="btn" id="btn-gaia" type="button">Gaia DR3'ten güncel veriyi getir</button></div>
+        <h3>${L("Gaia DR3 canlı", "Gaia DR3 live")} <span class="tag phob">${L("arşiv", "archive")}</span></h3>
+        <div id="gaia-live"><button class="btn" id="btn-gaia" type="button">${L("Gaia DR3'ten güncel veriyi getir", "Fetch the latest data from Gaia DR3")}</button></div>
       </div>`}
     `;
     if ($("#btn-gaia")) $("#btn-gaia").onclick = () => loadGaia(s.ra, s.dec, 30, $("#gaia-live"), s);
     body.dataset.gaia = s._origin === "gaia" ? String(s.gaia) : "";
-    if (pending) body.insertAdjacentHTML("afterbegin", `<p class="note" id="gaia-detail-status">Gaia DR3'ten bu yıldızın tüm ölçümleri getiriliyor…</p>`);
+    if (pending) body.insertAdjacentHTML("afterbegin", `<p class="note" id="gaia-detail-status">${L("Gaia DR3'ten bu yıldızın tüm ölçümleri getiriliyor…", "Fetching all of this star's measurements from Gaia DR3…")}</p>`);
     if (!keepScroll) revealCard(goto);
   }
 
@@ -620,6 +641,7 @@
    * gökyüzü yeni bir yere döndüyse (hızlı düğme, arama, karttaki bağlantı) sayfa başa kayar, dönüş ve
    * kartın başı birlikte görünür. Gökyüzüne dokunarak açılan kartta sayfa yerinde kalır.
    */
+  const NARRATION = `${L("Anlatım", "Narration")} <span class="tag draugr">${L("Draugr · şablon", "Draugr · template")}</span>`;
   function revealCard(moved) {
     $("#panel").scrollTop = 0;
     if (moved && scrollY > 0 && getComputedStyle($(".layout")).flexDirection === "column") window.scrollTo({ top: 0, behavior: "smooth" });
@@ -663,11 +685,8 @@
     const c = LichDeep.card(o);
     const facts = [];
     const fact = (k, v, src) => facts.push(`<dt>${k}</dt><dd>${v}${src ? `<span class="src">${esc(src)}</span>` : ""}</dd>`);
-    if (sky) {
-      const h = sky.altaz(o.ra, o.dec);
-      fact(`Şu an (${esc(sky.place.name)})`, h.alt > 0 ? `ufkun ${D.fmt(h.alt, 0)}° üstünde, ${sky.dirName(h.az)} yönünde` : "ufkun altında, şu an görünmüyor", "hesaplandı");
-    }
-    fact("Koordinat", `${hms(o.ra)} &nbsp; ${dms(o.dec)}`);
+    if (sky) fact(nowLabel(), nowText(sky.altaz(o.ra, o.dec)), CALC);
+    fact(L("Koordinat", "Coordinates"), `${hms(o.ra)} &nbsp; ${dms(o.dec)}`);
     for (const [k, v, src] of c.facts) fact(esc(k), v, src);
     const narr = o.kind === "dso" ? D.narrateDeep(o, c) : D.narrateCompact(o, c);
     const body = $("#panel-body");
@@ -682,19 +701,19 @@
       </div>
       ${hid}
       <div class="chips">
-        ${c.chips.map((x) => `<span class="chip${x === "aday" ? " est" : ""}">${esc(x)}</span>`).join("")}
-        ${o.con && D.CON_TR[o.con] ? `<span class="chip">${esc(D.CON_TR[o.con])}</span>` : ""}
+        ${c.chips.map((x) => `<span class="chip${x === L("aday", "candidate") ? " est" : ""}">${esc(x)}</span>`).join("")}
+        ${o.con && D.CON_NAME[o.con] ? `<span class="chip">${esc(D.CON_NAME[o.con])}</span>` : ""}
       </div>
       <div class="section">
-        <h3>Anlatım <span class="tag draugr">Draugr · şablon</span></h3>
+        <h3>${NARRATION}</h3>
         <div class="narration">${narr.map((p) => `<p>${p}</p>`).join("")}</div>
       </div>
       <div class="section">
-        <h3>Ölçülen veriler</h3>
+        <h3>${L("Ölçülen veriler", "Measured data")}</h3>
         <dl class="facts">${facts.join("")}</dl>
       </div>
       <div class="section">
-        <h3>Kaynaklar</h3>
+        <h3>${L("Kaynaklar", "Sources")}</h3>
         <ul class="sources">${LichDeep.sources(o).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       </div>`;
     LichDeep.drawIcon($(".deep-icon", body), o);
@@ -710,16 +729,16 @@
     const r = Math.min(120, Math.max(3, (fov * 3600) / 150)); // tıklama toleransı (yay saniyesi)
     const body = $("#panel-body");
     body.innerHTML = `
-      <h2 style="margin:0 0 4px">Seçilen nokta</h2>
+      <h2 style="margin:0 0 4px">${L("Seçilen nokta", "Selected point")}</h2>
       <div class="muted">${hms(ra)} &nbsp; ${dms(dec)}</div>
-      <p class="muted">Burada modellenmiş parlak yıldız yok. Gaia DR3'te ${D.fmt(r, 0)}″ yarıçap içinde aranıyor…</p>
+      <p class="muted">${L(`Burada modellenmiş parlak yıldız yok. Gaia DR3'te ${D.fmt(r, 0)}″ yarıçap içinde aranıyor…`, `There is no modelled bright star here. Searching Gaia DR3 within ${D.fmt(r, 0)}″…`)}</p>
       <div id="gaia-live"></div>`;
     revealCard(false);
     loadGaia(ra, dec, r, $("#gaia-live"), null);
   }
 
   async function loadGaia(ra, dec, rArcsec, el, star) {
-    el.innerHTML = `<p class="loading">Gaia DR3 sorgulanıyor…</p>`;
+    el.innerHTML = `<p class="loading">${L("Gaia DR3 sorgulanıyor…", "Querying Gaia DR3…")}</p>`;
     try {
       let g = null;
       if (star && star.gaia) {
@@ -735,13 +754,13 @@
           g.matched = true;
         } catch (e) {
           // Ağ hatasında yanındaki başka bir yıldızı göstermektense hata yazılır; kimlik orada yoksa en parlak komşuya bakılır.
-          if (!/bulunamadı/.test(e.message)) throw e;
+          if (e.code !== "NOT_FOUND" && !/bulunamadı|not found/i.test(e.message)) throw e;
           g = null;
         }
       }
       if (!g) {
         const src = await LichData.cone(ra, dec, rArcsec);
-        if (!src.length) { el.innerHTML = `<p class="muted">Bu noktada Gaia DR3 kaynağı bulunamadı.</p>`; return; }
+        if (!src.length) { el.innerHTML = `<p class="muted">${L("Bu noktada Gaia DR3 kaynağı bulunamadı.", "No Gaia DR3 source was found at this point.")}</p>`; return; }
         if (!star) { renderGaiaList(src, el); return; }
         // eşleşme yoksa 30″ içindeki en parlak kaynak
         g = src.slice().sort((a, b) => (a.phot_g_mean_mag ?? 99) - (b.phot_g_mean_mag ?? 99))[0];
@@ -751,30 +770,32 @@
       }
       const rows = [];
       const f = (k, v) => rows.push(`<dt>${k}</dt><dd>${v}</dd>`);
-      f("Kaynak", `Gaia DR3 ${esc(g.source_id)} <span class="src">${g.matched
-        ? `Hipparcos eşleşmesi${g.sep_arcsec > 3 ? `, 1991'den 2016'ya ${g.sep_arcsec >= 120 ? D.fmt(g.sep_arcsec / 60, 1) + "′" : D.fmt(g.sep_arcsec, 0) + "″"} kaymış` : ""}`
-        : `${D.fmt(g.sep_arcsec, 2)}″ uzakta`}</span>`);
-      if (g.phot_g_mean_mag != null) f("G kadir", D.fmt(g.phot_g_mean_mag, 3));
+      const moved = g.sep_arcsec >= 120 ? D.fmt(g.sep_arcsec / 60, 1) + "′" : D.fmt(g.sep_arcsec, 0) + "″";
+      f(L("Kaynak", "Source"), `Gaia DR3 ${esc(g.source_id)} <span class="src">${g.matched
+        ? L("Hipparcos eşleşmesi", "Hipparcos match") + (g.sep_arcsec > 3 ? L(`, 1991'den 2016'ya ${moved} kaymış`, `, moved ${moved} from 1991 to 2016`) : "")
+        : L(`${D.fmt(g.sep_arcsec, 2)}″ uzakta`, `${D.fmt(g.sep_arcsec, 2)}″ away`)}</span>`);
+      if (g.phot_g_mean_mag != null) f(L("G kadir", "G magnitude"), D.fmt(g.phot_g_mean_mag, 3));
       if (g.bp_rp != null) f("BP−RP", D.fmt(g.bp_rp, 3));
-      if (g.parallax != null) f("Paralaks", `${D.fmt(g.parallax, 3)} ± ${D.fmt(g.parallax_error, 3)} mas`);
-      if (g.radial_velocity != null) f("Dikine hız", `${D.fmt(g.radial_velocity, 1)} km/s`);
+      if (g.parallax != null) f(L("Paralaks", "Parallax"), `${D.fmt(g.parallax, 3)} ± ${D.fmt(g.parallax_error, 3)} mas`);
+      if (g.radial_velocity != null) f(L("Dikine hız", "Radial velocity"), `${D.fmt(g.radial_velocity, 1)} km/s`);
       if (g.teff_gspphot != null) f("Teff (GSP-Phot)", `${D.fmtInt(g.teff_gspphot)} K`);
-      if (g.spectraltype_esphs) f("Tayf (ESP-HS)", esc(g.spectraltype_esphs));
+      if (g.spectraltype_esphs) f(L("Tayf (ESP-HS)", "Spectral type (ESP-HS)"), esc(g.spectraltype_esphs));
       el.innerHTML = `<dl class="facts">${rows.join("")}</dl>
-        <p class="note">Çok parlak yıldızlar (V &lt; 3) Gaia dedektörlerini doyurur; bu yüzden bazılarında Gaia parametreleri eksik ya da güvenilmezdir.</p>`;
+        <p class="note">${L("Çok parlak yıldızlar (V &lt; 3) Gaia dedektörlerini doyurur; bu yüzden bazılarında Gaia parametreleri eksik ya da güvenilmezdir.",
+    "Very bright stars (V &lt; 3) saturate Gaia's detectors, so for some of them the Gaia parameters are missing or unreliable.")}</p>`;
     } catch (e) {
-      el.innerHTML = `<p class="error">Gaia sorgusu başarısız: ${esc(e.message)}</p>`;
+      el.innerHTML = `<p class="error">${L("Gaia sorgusu başarısız: ", "The Gaia query failed: ")}${esc(e.message)}</p>`;
     }
   }
 
   /** Bir noktanın çevresindeki Gaia kaynakları: tıklanabilir tablo. */
   function renderGaiaList(src, el) {
     el.innerHTML = `
-      <table class="gaia"><thead><tr><th>Gaia DR3</th><th>G</th><th>BP−RP</th><th>Teff</th><th>uzaklık</th></tr></thead>
+      <table class="gaia"><thead><tr><th>Gaia DR3</th><th>G</th><th>BP−RP</th><th>Teff</th><th>${L("uzaklık", "separation")}</th></tr></thead>
       <tbody>${src.slice(0, 12).map((g, i) => `<tr class="pick" data-i="${i}">
         <td>…${esc(String(g.source_id).slice(-7))}</td><td>${D.fmt(g.phot_g_mean_mag, 2)}</td><td>${D.fmt(g.bp_rp, 2)}</td>
         <td>${g.teff_gspphot ? D.fmtInt(g.teff_gspphot) : "—"}</td><td>${D.fmt(g.sep_arcsec, 1)}″</td></tr>`).join("")}</tbody></table>
-      <p class="note">Bir satıra tıkla: o Gaia kaynağı için yıldız kartı açılır.</p>`;
+      <p class="note">${L("Bir satıra tıkla: o Gaia kaynağı için yıldız kartı açılır.", "Click a row to open the star card for that Gaia source.")}</p>`;
     el.querySelectorAll("tr.pick").forEach((tr) => tr.onclick = () => openGaiaStar(src[+tr.dataset.i]));
   }
 
@@ -852,11 +873,11 @@
     const top = members.slice(0, 8);
     const body = $("#panel-body");
     body.innerHTML = `
-      <h2 style="margin:0 0 2px">${esc(D.CON_TR[c.abbr] || n[0] || c.abbr)}</h2>
-      <div class="ids">${esc([n[0], c.abbr, "takımyıldız"].filter(Boolean).join(" · "))}</div>
+      <h2 style="margin:0 0 2px">${esc(D.CON_NAME[c.abbr] || n[0] || c.abbr)}</h2>
+      <div class="ids">${esc([EN ? null : n[0], c.abbr, L("takımyıldız", "constellation")].filter(Boolean).join(" · "))}</div>
       ${hid}
-      ${h ? `<p class="muted">Şu an (${esc(sky.place.name)}): ${h.alt > 0 ? `ufkun ${D.fmt(h.alt, 0)}° üstünde, ${sky.dirName(h.az)} yönünde` : "ufkun altında, şu an görünmüyor"}.</p>` : ""}
-      ${top.length ? `<div class="section"><h3>En parlak yıldızları</h3><ul class="pick-list">${top.map((s, i) => `<li data-i="${i}">${esc(D.title(s))}<small>${esc([s.name ? s.desig : null, "V " + D.fmt(s.v, 2)].filter(Boolean).join(" · "))}</small></li>`).join("")}</ul></div>` : ""}`;
+      ${h ? `<p class="muted">${nowLabel()}: ${nowText(h)}.</p>` : ""}
+      ${top.length ? `<div class="section"><h3>${L("En parlak yıldızları", "Brightest stars")}</h3><ul class="pick-list">${top.map((s, i) => `<li data-i="${i}">${esc(D.title(s))}<small>${esc([s.name ? s.desig : null, "V " + D.fmt(s.v, 2)].filter(Boolean).join(" · "))}</small></li>`).join("")}</ul></div>` : ""}`;
     body.querySelectorAll("li[data-i]").forEach((li) => li.onclick = () => showStar(top[+li.dataset.i]));
     revealCard(true);
   }
@@ -877,7 +898,7 @@
     const touch = matchMedia("(pointer: coarse)");
     // dar çubukta uzun örnek listesi yarıda kesilmesin
     const narrow = matchMedia("(max-width: 520px)"), full = input.placeholder;
-    const fit = () => (input.placeholder = narrow.matches ? "Ara: Vega, Andromeda, M42…" : full);
+    const fit = () => (input.placeholder = narrow.matches ? L("Ara: Vega, Andromeda, M42…", "Search: Vega, Andromeda, M42…") : full);
     fit();
     narrow.addEventListener ? narrow.addEventListener("change", fit) : narrow.addListener(fit);
     let hits = [], sel = 0, index = null;
@@ -898,10 +919,10 @@
       return searchIndex(getIndex(), q, 10).map((r) => r.item);
     }
     function label(h) {
-      if (h.coord) return `Koordinata git <small>${h.coord[0]}°, ${h.coord[1]}°</small>`;
+      if (h.coord) return `${L("Koordinata git", "Go to coordinates")} <small>${h.coord[0]}°, ${h.coord[1]}°</small>`;
       if (h.kind === "con") {
         const n = ((CONS && CONS.names) || {})[h.abbr] || [];
-        return `${esc(D.CON_TR[h.abbr] || n[0] || h.abbr)}<small>${esc([n[0], "takımyıldız"].filter(Boolean).join(" · "))}</small>`;
+        return `${esc(D.CON_NAME[h.abbr] || n[0] || h.abbr)}<small>${esc([EN ? null : n[0], L("takımyıldız", "constellation")].filter(Boolean).join(" · "))}</small>`;
       }
       if (h.kind === "deep") {
         const o = h.obj, t = LichDeep.title(o);
@@ -910,7 +931,7 @@
         return `${esc(t)}<small>${esc([id, kind].filter(Boolean).join(" · "))}</small>`;
       }
       const s = h.star;
-      const sub = [s.tr && s.tr !== s.name ? s.tr : null, s.name ? s.desig : null,
+      const sub = [!EN && s.tr && s.tr !== s.name ? s.tr : null, s.name ? s.desig : null,
         s.v != null ? "V " + D.fmt(s.v, 2) : s.g != null ? "G " + D.fmt(s.g, 1) : null];
       return `${esc(D.title(s))}<small>${esc(sub.filter(Boolean).join(" · "))}</small>`;
     }
@@ -964,7 +985,7 @@
       await LichDeep.load().catch(() => null);      // fotoğrafa düşen galaksi, bulutsu… için
       status.hidden = false;
       status.className = "upload-status";
-      status.textContent = `"${f.name}" okunuyor ve koordinatları çözülüyor…`;
+      status.textContent = L(`"${f.name}" okunuyor ve koordinatları çözülüyor…`, `Reading "${f.name}" and solving its coordinates…`);
       try {
         const head = new Uint8Array(await f.slice(0, 6).arrayBuffer());
         const gz = head[0] === 0x1f && head[1] === 0x8b;
@@ -995,35 +1016,39 @@
     // JPG/PNG gece fotoğrafı: Phobetor yıldızları tarayıcıda bulur, LichSolve deseni kataloğla eşleştirir.
     async function solvePhoto(f) {
       const say = (t) => { status.hidden = false; status.className = "upload-status"; status.textContent = t; };
-      say("Fotoğraf açılıyor…");
+      say(L("Fotoğraf açılıyor…", "Opening the photo…"));
       const exifP = LichPhobetor.readExif(f);
       await LichPhobetor.init(say);
       const maxSide = LichPhobetor.backend === "webgpu" ? 1280 : 800;
-      say("Fotoğraf hazırlanıyor…");
+      say(L("Fotoğraf hazırlanıyor…", "Preparing the photo…"));
       const img = await LichPhobetor.loadImage(f, maxSide);
       const ph = await LichPhobetor.detect(img, { onStatus: say });
       const exif = await exifP;
       let sol = { ok: false, reason: "few_stars", nDet: ph.det.length };
       if (ph.det.length >= 5) {
-        say(`Phobetor ${ph.det.length.toLocaleString("tr-TR")} yıldız buldu. Yıldız deseni gökyüzü kataloğuyla eşleştiriliyor…`);
+        const n = ph.det.length.toLocaleString(locale);
+        say(L(`Phobetor ${n} yıldız buldu. Yıldız deseni gökyüzü kataloğuyla eşleştiriliyor…`, `Phobetor found ${n} stars. Matching the star pattern to the sky catalogue…`));
         sol = await solveInWorker(ph.det, img.W, img.H, { focal35: exif.focal35 }, (a, b) =>
-          say(`Phobetor ${ph.det.length.toLocaleString("tr-TR")} yıldız buldu. Yıldız deseni kataloğla eşleştiriliyor… (olası görüş açılarının ${a}/${b} kadarı denendi)`));
+          say(L(`Phobetor ${n} yıldız buldu. Yıldız deseni kataloğla eşleştiriliyor… (olası görüş açılarının ${a}/${b} kadarı denendi)`,
+            `Phobetor found ${n} stars. Matching the star pattern to the catalogue… (${a}/${b} of the possible fields of view tried)`)));
       }
       if (!sol.ok && LichData.mode === "server") { await solveOnServer(f); return; }
       status.hidden = true;
       renderSolve(photoResult(f, img, ph, sol, exif));
     }
 
+    const NOVA_UPLOAD = `<a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net/upload</a>`;
     // Statik barındırmada JPG/PNG için koordinat çözücü yok: kullanıcıyı ücretsiz
     // Astrometry.net sitesine yönlendir; oradan inen WCS'li FITS burada anında çözülür.
     function showNeedsSolver(isFitsWithoutWcs) {
       status.className = "upload-status";
       status.innerHTML = `
-        <p style="margin:0 0 6px"><b>${isFitsWithoutWcs ? "Bu FITS dosyasında gökyüzü koordinatı yok." : "JPG/PNG fotoğrafların koordinatını bulmak için yıldız deseni çözücüsü gerekiyor."}</b></p>
+        <p style="margin:0 0 6px"><b>${isFitsWithoutWcs ? L("Bu FITS dosyasında gökyüzü koordinatı yok.", "This FITS file has no sky coordinates.")
+    : L("JPG/PNG fotoğrafların koordinatını bulmak için yıldız deseni çözücüsü gerekiyor.", "Finding the coordinates of a JPG/PNG photo needs a star pattern solver.")}</b></p>
         <ol style="margin:0;padding-left:20px">
-          <li>Fotoğrafını ücretsiz <a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net/upload</a> sayfasına yükle (üyelik gerekmez).</li>
-          <li>Çözüm bitince sonuç sayfasındaki <b>new-image.fits</b> dosyasını indir.</li>
-          <li>O dosyayı buraya bırak: yıldızlar anında tanınır ve işaretlenir.</li>
+          <li>${L(`Fotoğrafını ücretsiz ${NOVA_UPLOAD} sayfasına yükle (üyelik gerekmez).`, `Upload your photo to the free ${NOVA_UPLOAD} page (no account needed).`)}</li>
+          <li>${L("Çözüm bitince sonuç sayfasındaki <b>new-image.fits</b> dosyasını indir.", "When it is solved, download <b>new-image.fits</b> from the results page.")}</li>
+          <li>${L("O dosyayı buraya bırak: yıldızlar anında tanınır ve işaretlenir.", "Drop that file here: the stars are recognised and marked at once.")}</li>
         </ol>`;
     }
 
@@ -1033,11 +1058,12 @@
       let j = await (await fetch("api/solve", { method: "POST", body: fd })).json();
       const t0 = Date.now(), lid = j.id;
       while (j.status === "queued" || j.status === "solving") {
-        status.textContent = `Astrometry.net yıldız desenini eşleştiriyor… (${Math.round((Date.now() - t0) / 1000)} sn) — genelde 1–5 dk sürer.`;
+        const sec = Math.round((Date.now() - t0) / 1000);
+        status.textContent = L(`Astrometry.net yıldız desenini eşleştiriyor… (${sec} sn) — genelde 1–5 dk sürer.`, `Astrometry.net is matching the star pattern… (${sec} s) — this usually takes 1–5 min.`);
         await new Promise((r) => setTimeout(r, 5000));
         j = await (await fetch(`api/solve/${lid}`)).json();
       }
-      if (j.status !== "solved") throw new Error(j.error || "çözülemedi");
+      if (j.status !== "solved") throw new Error(j.error || L("çözülemedi", "could not be solved"));
       status.hidden = true;
       renderSolve(j);
     }
@@ -1068,9 +1094,9 @@
         const m = e.data;
         if (m.type === "progress") onProgress && onProgress(m.tried, m.total);
         else if (m.type === "result") { done(); resolve(m.result); }
-        else if (m.type === "error") { done(); reject(new Error("Eşleştirme hatası: " + m.message)); }
+        else if (m.type === "error") { done(); reject(new Error(L("Eşleştirme hatası: ", "Matching error: ") + m.message)); }
       };
-      const onErr = (e) => { done(); solveWorker = null; reject(new Error("Eşleştirici başlatılamadı: " + (e.message || "bilinmeyen hata"))); };
+      const onErr = (e) => { done(); solveWorker = null; reject(new Error(L("Eşleştirici başlatılamadı: ", "The matcher could not start: ") + (e.message || L("bilinmeyen hata", "unknown error")))); };
       w.addEventListener("message", onMsg);
       w.addEventListener("error", onErr);
       w.postMessage({ type: "solve", det: plain, W, H, opts });
@@ -1131,7 +1157,7 @@
     for (const [abbr, ra, dec] of CONS ? CONS.labels : []) {
       const p = cam.world2pix(ra, dec);
       if (p && p[0] > W * 0.03 && p[1] > H * 0.04 && p[0] < W * 0.97 && p[1] < H * 0.97) {
-        labels.push([D.CON_TR[abbr] || abbr, p[0], p[1]]);
+        labels.push([D.CON_NAME[abbr] || abbr, p[0], p[1]]);
         shown.add(abbr);
       }
     }
@@ -1148,7 +1174,7 @@
         for (const dy of [0, -0.07, 0.07, -0.14, 0.14, -0.21, 0.21]) {
           const y = Math.min(H * 0.95, Math.max(H * 0.05, my + dy * H));
           if (named.every((s) => Math.abs(s.y - y) > 1.6 * fsz || Math.abs(s.x - mx) > 5 * fsz)) {
-            labels.push([D.CON_TR[abbr] || abbr, mx, y]);
+            labels.push([D.CON_NAME[abbr] || abbr, mx, y]);
             break;
           }
         }
@@ -1193,7 +1219,7 @@
     if (photo && j.cons) {
       // fotoğrafın üstüne takımyıldız çizgileri ve adları
       marks += `<g class="cons">${j.cons.segs.map(([x1, y1, x2, y2]) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"></line>`).join("")}`
-        + `${j.cons.labels.map(([t, x, y]) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${(fs * 0.9).toFixed(1)}" text-anchor="middle">${esc(t.toLocaleUpperCase("tr-TR"))}</text>`).join("")}</g>`;
+        + `${j.cons.labels.map(([t, x, y]) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${(fs * 0.9).toFixed(1)}" text-anchor="middle">${esc(t.toLocaleUpperCase(locale))}</text>`).join("")}</g>`;
     }
     if (photo) {
       // Phobetor'un bulup kataloğa oturtulamayan noktaları: sönük yıldız, gezegen, uçak, lamba…
@@ -1250,21 +1276,27 @@
     svg.innerHTML = (deepMarks ? `<g class="deep">${deepMarks}</g>` : "") + marks;
 
     if (photo && !solved) {
+      const nova = `<a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net</a>`;
       list.innerHTML = `
-        <li><small><b>Neden olabilir?</b> Fotoğrafta belirgin yıldız az olabilir (en az 8–10 iyi olur), görüntü kırpılmış,
-        bükülmüş ya da çok işlenmiş olabilir; ay, bulut, sokak lambası ve uçak ışıkları da deseni bozar.</small></li>
-        <li><small>Orijinal dosyayı yüklemek en iyisi: içindeki odak bilgisi eşleştirmeyi kolaylaştırır. Ön planda yıldızlardan parlak
-        ışıklar (ev, sokak lambası) varsa yalnızca o kısmı kırpıp yeniden denemek işe yarayabilir.</small></li>
-        <li><small>Başka bir yol: fotoğrafı ücretsiz <a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net</a>'e yükle, oradan inen <b>new-image.fits</b> dosyasını buraya bırak.</small></li>`;
+        <li><small>${L(`<b>Neden olabilir?</b> Fotoğrafta belirgin yıldız az olabilir (en az 8–10 iyi olur), görüntü kırpılmış,
+        bükülmüş ya da çok işlenmiş olabilir; ay, bulut, sokak lambası ve uçak ışıkları da deseni bozar.`,
+    `<b>Why might this be?</b> The photo may have too few clear stars (8–10 or more is good), or the image may be cropped,
+        warped or heavily processed; the Moon, clouds, street lights and aircraft lights also spoil the pattern.`)}</small></li>
+        <li><small>${L(`Orijinal dosyayı yüklemek en iyisi: içindeki odak bilgisi eşleştirmeyi kolaylaştırır. Ön planda yıldızlardan parlak
+        ışıklar (ev, sokak lambası) varsa yalnızca o kısmı kırpıp yeniden denemek işe yarayabilir.`,
+    `Uploading the original file is best: the focal length stored in it makes matching easier. If there are lights brighter than the stars
+        in the foreground (houses, street lights), cropping them out and trying again may help.`)}</small></li>
+        <li><small>${L(`Başka bir yol: fotoğrafı ücretsiz ${nova}'e yükle, oradan inen <b>new-image.fits</b> dosyasını buraya bırak.`,
+    `Another way: upload the photo to the free ${nova} site and drop the <b>new-image.fits</b> file you get from there here.`)}</small></li>`;
     } else {
       const deepLis = deep.map((d, i) => `<li data-d="${i}"><span>${esc(LichDeep.title(d.obj))}</span>`
         + `<span class="kind deep" style="--c:${LichDeep.COLOR[d.obj._g]}">${esc(LichDeep.shortKind(d.obj))}</span>`
         + `<small>${esc(LichDeep.brief(d.obj))}</small></li>`).join("");
-      list.innerHTML = (deep.length ? `<li class="head">Derin gök</li>${deepLis}<li class="head">Yıldızlar</li>` : "") + items.map((it, i) => {
+      list.innerHTML = (deep.length ? `<li class="head">${L("Derin gök", "Deep sky")}</li>${deepLis}<li class="head">${L("Yıldızlar", "Stars")}</li>` : "") + items.map((it, i) => {
         const mag = it.src === "bright" ? `V ${D.fmt(it.v, 2)}` : `G ${D.fmt(it.phot_g_mean_mag, 2)}`;
         const extra = it.src === "bright" ? [it.sp, it.desig && it.name ? it.desig : null].filter(Boolean).join(" · ") : [it.teff_gspphot ? `${D.fmtInt(it.teff_gspphot)} K` : null, it.spectraltype_esphs].filter(Boolean).join(" · ");
-        return `<li data-i="${i}"><span>${esc(solvedStarTitle(it))}</span><span class="kind ${it.src}">${it.src === "bright" ? "LichSpec" : "Gaia"}</span><small>${mag}${extra ? " · " + esc(extra) : ""}${it.predicted ? " · yeri hesaplandı (Phobetor bulamadı)" : ""}</small></li>`;
-      }).join("") || `<li><small>Görüntü alanında tanınan yıldız yok.</small></li>`;
+        return `<li data-i="${i}"><span>${esc(solvedStarTitle(it))}</span><span class="kind ${it.src}">${it.src === "bright" ? "LichSpec" : "Gaia"}</span><small>${mag}${extra ? " · " + esc(extra) : ""}${it.predicted ? L(" · yeri hesaplandı (Phobetor bulamadı)", " · position calculated (Phobetor did not find it)") : ""}</small></li>`;
+      }).join("") || `<li><small>${L("Görüntü alanında tanınan yıldız yok.", "No stars were recognised in the image.")}</small></li>`;
     }
 
     const select = (i) => {
@@ -1289,27 +1321,35 @@
     const meta = [];
     if (photo) {
       const ph = j.phobetor;
-      const n = ph.n.toLocaleString("tr-TR");
-      meta.push(`<span>Phobetor: <b>${n} yıldız</b> buldu (${ph.backend === "webgpu" ? "WebGPU" : "WebAssembly"}, ${D.fmt(ph.ms / 1000, 1)} sn)</span>`);
+      const n = ph.n.toLocaleString(locale), how = `${ph.backend === "webgpu" ? "WebGPU" : "WebAssembly"}, ${D.fmt(ph.ms / 1000, 1)} ${L("sn", "s")}`;
+      meta.push(L(`<span>Phobetor: <b>${n} yıldız</b> buldu (${how})</span>`, `<span>Phobetor found <b>${n} stars</b> (${how})</span>`));
     }
     if (solved) {
       const fovTxt = photo ? `${D.fmt(j.fov.h, 1)}° × ${D.fmt(j.fov.v, 1)}°`
         : j.radius_deg * 2 >= 1 ? `${D.fmt(j.radius_deg * 2, 2)}°` : `${D.fmt(j.radius_deg * 120, 1)}′`;
-      meta.push(`<span>Merkez <b>${hms(j.center.ra)} ${dms(j.center.dec)}</b></span>`);
-      meta.push(`<span>${photo ? "Görüş alanı" : "Alan çapı"} <b>${fovTxt}</b></span>`);
+      meta.push(`<span>${L("Merkez", "Centre")} <b>${hms(j.center.ra)} ${dms(j.center.dec)}</b></span>`);
+      meta.push(`<span>${photo ? L("Görüş alanı", "Field of view") : L("Alan çapı", "Field diameter")} <b>${fovTxt}</b></span>`);
       const nPred = photo ? j.stars.filter((s) => s.predicted).length : 0, nRec = j.stars.length - nPred;
-      meta.push(photo ? `<span>Tanınan: <b>${nRec.toLocaleString("tr-TR")}</b> yıldız${j.stars.length > items.length ? ` (listede en parlak ${items.length} tanesi)` : ""}${nPred ? ` · ${nPred} parlak yıldız hesaplanan yerinde` : ""}</span>`
-        : `<span>Ölçek <b>${D.fmt(j.pixscale_arcsec, 3)}″/piksel</b></span>`);
-      if (!photo) meta.push(`<span>Tanınan: <b>${j.stars.length}</b> parlak yıldız, <b>${j.gaia.length}</b> Gaia kaynağı${j.gaia_radius_deg ? ` (Gaia: görüntünün ortasındaki ${D.fmt(j.gaia_radius_deg * 2, 2)}° çaplı alan)` : ""}</span>`);
+      const more = j.stars.length > items.length, nr = nRec.toLocaleString(locale);
+      meta.push(photo ? L(`<span>Tanınan: <b>${nr}</b> yıldız${more ? ` (listede en parlak ${items.length} tanesi)` : ""}${nPred ? ` · ${nPred} parlak yıldız hesaplanan yerinde` : ""}</span>`,
+        `<span>Recognised: <b>${nr}</b> stars${more ? ` (the brightest ${items.length} are listed)` : ""}${nPred ? ` · ${nPred} bright stars at their calculated positions` : ""}</span>`)
+        : `<span>${L("Ölçek", "Scale")} <b>${D.fmt(j.pixscale_arcsec, 3)}″/${L("piksel", "pixel")}</b></span>`);
+      if (!photo) {
+        const gr = j.gaia_radius_deg ? D.fmt(j.gaia_radius_deg * 2, 2) : null;
+        meta.push(L(`<span>Tanınan: <b>${j.stars.length}</b> parlak yıldız, <b>${j.gaia.length}</b> Gaia kaynağı${gr ? ` (Gaia: görüntünün ortasındaki ${gr}° çaplı alan)` : ""}</span>`,
+          `<span>Recognised: <b>${j.stars.length}</b> bright stars, <b>${j.gaia.length}</b> Gaia sources${gr ? ` (Gaia: a ${gr}° wide area in the middle of the image)` : ""}</span>`));
+      }
       if (deep.length) {
         const kinds = [...new Set(deep.map((d) => LichDeep.shortKind(d.obj)))];
-        meta.push(`<span>Derin gök: <b>${deep.length}</b> cisim (${esc(kinds.slice(0, 5).join(", "))}${kinds.length > 5 ? "…" : ""})</span>`);
+        const kt = `${esc(kinds.slice(0, 5).join(", "))}${kinds.length > 5 ? "…" : ""}`;
+        meta.push(L(`<span>Derin gök: <b>${deep.length}</b> cisim (${kt})</span>`, `<span>Deep sky: <b>${deep.length}</b> objects (${kt})</span>`));
       }
-      meta.push(`<span>Çözüm: <b>${j.source === "fits-wcs" ? "FITS başlığındaki WCS" : photo ? "yıldız deseni eşleştirme (tarayıcında)" : "Astrometry.net"}</b>${photo ? ` · ortalama sapma ${D.fmt(j.solver.rms, 1)} piksel` : ""}</span>`);
+      const how = j.source === "fits-wcs" ? L("FITS başlığındaki WCS", "the WCS in the FITS header") : photo ? L("yıldız deseni eşleştirme (tarayıcında)", "star pattern matching (in your browser)") : "Astrometry.net";
+      meta.push(`<span>${L("Çözüm", "Solution")}: <b>${how}</b>${photo ? L(` · ortalama sapma ${D.fmt(j.solver.rms, 1)} piksel`, ` · mean error ${D.fmt(j.solver.rms, 1)} pixels`) : ""}</span>`);
     } else if (photo) {
       meta.push(`<span class="error">${j.solver.reason === "few_stars"
-        ? `Deseni eşleştirmek için en az 5 yıldız gerekiyor; bu fotoğrafta ${j.phobetor.n} tane bulundu.`
-        : "Yıldız deseni gökyüzü kataloğuyla eşleşmedi."}</span>`);
+        ? L(`Deseni eşleştirmek için en az 5 yıldız gerekiyor; bu fotoğrafta ${j.phobetor.n} tane bulundu.`, `Matching the pattern needs at least 5 stars; ${j.phobetor.n} were found in this photo.`)
+        : L("Yıldız deseni gökyüzü kataloğuyla eşleşmedi.", "The star pattern did not match the sky catalogue.")}</span>`);
     }
     if (j.gaia_error) meta.push(`<span class="error">${esc(j.gaia_error)}</span>`);
     $("#solve-meta").innerHTML = meta.join("");
@@ -1358,7 +1398,7 @@
     try {
       await Promise.all([loadCatalog(), loadConstellations()]);
     } catch (e) {
-      $("#sky-status").textContent = "Yıldız kataloğu yüklenemedi: " + e.message;
+      $("#sky-status").textContent = L("Yıldız kataloğu yüklenemedi: ", "The star catalogue could not be loaded: ") + e.message;
       return;
     }
     initSearch();
@@ -1370,13 +1410,13 @@
       setTimeout(() => res(!!window.A), 20000);
     });
     if (!ready) {
-      $("#sky-status").textContent = "Aladin Lite yüklenemedi (internet bağlantısını kontrol et).";
+      $("#sky-status").textContent = L("Aladin Lite yüklenemedi (internet bağlantısını kontrol et).", "Aladin Lite could not be loaded (check your internet connection).");
       return;
     }
     try {
       await initSky();
     } catch (e) {
-      $("#sky-status").textContent = "Gökyüzü başlatılamadı: " + e;
+      $("#sky-status").textContent = L("Gökyüzü başlatılamadı: ", "The sky could not be started: ") + e;
       return;
     }
     $("#toggle-stars").onchange = (e) => (e.target.checked ? starCat.show() : starCat.hide());
@@ -1385,7 +1425,7 @@
     LichDeep.load().then((n) => {
       sky.redraw();
       const el = $("#deep-count");
-      if (el) el.textContent = (n.dso + n.compact).toLocaleString("tr-TR");
+      if (el) el.textContent = (n.dso + n.compact).toLocaleString(locale);
     }).catch((e) => console.error("Derin gök kataloğu yüklenemedi:", e));
     document.querySelectorAll("[data-deep-goto]").forEach((b) => b.onclick = () => LichDeep.load().then(() => {
       const o = LichDeep.byId(b.dataset.deepGoto);
@@ -1412,19 +1452,20 @@
   /** Tarayıcıdan gerçek konumu iste (yalnızca düğmeye basınca). */
   function locate() {
     const btn = $("#btn-locate");
-    if (!navigator.geolocation) { btn.textContent = "Konum yok"; return; }
+    const MINE = L("Konumum", "My location");
+    if (!navigator.geolocation) { btn.textContent = L("Konum yok", "No location"); return; }
     btn.disabled = true;
-    btn.textContent = "Konum alınıyor…";
+    btn.textContent = L("Konum alınıyor…", "Getting your location…");
     navigator.geolocation.getCurrentPosition((pos) => {
       const { latitude: lat, longitude: lon } = pos.coords;
-      sky.setPlace({ name: "Konumun", lat: +lat.toFixed(2), lon: +lon.toFixed(2) });
+      sky.setPlace({ name: LichSky.MY_PLACE, lat: +lat.toFixed(2), lon: +lon.toFixed(2) });
       updatePlace();
       btn.disabled = false;
-      btn.textContent = "Konumum";
+      btn.textContent = MINE;
     }, () => {
       btn.disabled = false;
-      btn.textContent = "Konum izni yok";
-      setTimeout(() => (btn.textContent = "Konumum"), 3000);
+      btn.textContent = L("Konum izni yok", "No permission for location");
+      setTimeout(() => (btn.textContent = MINE), 3000);
     }, { timeout: 15000, maximumAge: 600000 });
   }
   main();
