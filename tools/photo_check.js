@@ -78,7 +78,8 @@ function brightStarsInFrame(page) {
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  // Turkish browser: the checks below read the Turkish texts of the site (it picks its language from the browser)
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "tr-TR" });
   if (flags["force-wasm"] === "1") await page.addInitScript(() => { window.LICH_FORCE_WASM = true; });
   if (flags["aladin-local"]) {
     await page.route(/^https:\/\/cdn\.jsdelivr\.net\/npm\/aladin-lite@[^/]+\/dist\/aladin\.js$/,

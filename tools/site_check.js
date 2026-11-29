@@ -10,7 +10,9 @@
  * Galaxy card from its symbol on the sky, zooms into M67, waits for Gaia DR3 stars, clicks
  * one, checks the generated star card, uploads a FITS image and checks the plate solution, then looks at the
  * site on a phone (one-row top bar, layer switches in the Katmanlar menu, a quick button bringing the page
- * back to the sky with the card right under it, and the landscape layout). From inside
+ * back to the sky with the card right under it, and the landscape layout) and in English (a browser whose language
+ * is English opens the English site: page text, search, cards and narrations, the switch back to Turkish). The
+ * Turkish passes run with a Turkish browser language. From inside
  * the browser it also probes every external data service the static site depends on, so
  * a missing CORS header shows up here. Prints a report; exits 1 if a core step fails.
  */
@@ -68,7 +70,8 @@ async function dumpShot(page, name, { full = false } = {}) {
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+  // The site picks its language from the browser: the Turkish checks run in a Turkish browser.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1, locale: "tr-TR" });
   const consoleErrors = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text().slice(0, 300)); });
   page.on("pageerror", (e) => consoleErrors.push("pageerror: " + e.message));
@@ -342,7 +345,7 @@ async function dumpShot(page, name, { full = false } = {}) {
 
   log("\n== phone (390×664 portrait, then 844×390 landscape)");
   {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "tr-TR" });
     const ph = await ctx.newPage();
     ph.on("pageerror", (e) => consoleErrors.push("phone pageerror: " + e.message));
     if (flags["aladin-local"]) {
@@ -404,6 +407,81 @@ async function dumpShot(page, name, { full = false } = {}) {
       failures.push(`phone landscape: sky ${land.skyW}×${land.skyH} on a ${land.W}×${land.H} screen, page ${land.pageW}×${land.pageH}`);
     }
     if (flags["dump-shots"]) await dumpShot(ph, "phone_landscape", { full: true });
+    await ctx.close();
+  }
+
+  log("\n== English (a browser whose language is English)");
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: "en-US" });
+    const en = await ctx.newPage();
+    en.on("pageerror", (e) => consoleErrors.push("english pageerror: " + e.message));
+    en.on("console", (m) => { if (m.type() === "error") consoleErrors.push("english: " + m.text().slice(0, 300)); });
+    if (flags["aladin-local"]) {
+      await en.route(/^https:\/\/cdn\.jsdelivr\.net\/npm\/aladin-lite@[^/]+\/dist\/aladin\.js$/,
+        (r) => r.fulfill({ path: flags["aladin-local"], contentType: "application/javascript" }));
+    }
+    await en.goto(url, { waitUntil: "domcontentloaded" });
+    await en.waitForFunction(() => window.lichspec && window.lichspec.aladin, null, { timeout: 45000 })
+      .catch(() => failures.push("english: sky did not initialise"));
+    await en.waitForFunction(() => window.lichspec.deep && window.lichspec.deep.ready, null, { timeout: 30000 }).catch(() => {});
+    await en.waitForTimeout(2500);
+    const page1 = await en.evaluate(() => ({
+      lang: document.documentElement.lang, title: document.title, h1: document.querySelector(".intro h1")?.textContent,
+      status: document.querySelector("#sky-status").textContent, button: document.querySelector("#btn-lang")?.innerText.replace(/\s+/g, " ").trim(),
+      upload: document.querySelector("#btn-upload")?.innerText.trim(), placeholder: document.querySelector("#search-input").placeholder,
+    }));
+    log("page:", JSON.stringify(page1));
+    if (page1.lang !== "en" || page1.h1 !== "Touch the sky" || page1.title !== "LichSpec Sky") failures.push(`english: the page did not open in English (${JSON.stringify(page1)})`);
+    if (!/^Looking /.test(page1.status)) failures.push(`english: the sky status reads "${page1.status}"`);
+    if (page1.upload !== "Upload photo" || !/^Search:/.test(page1.placeholder)) failures.push("english: the top bar is not in English");
+    for (const [q, want] of [["orion nebula", "Orion Nebula"], ["andromeda galaxy", "Andromeda Galaxy"], ["crab pulsar", "Crab Pulsar"],
+      ["sagittarius a*", "Sagittarius A*"], ["kutup yıldızı", "Polaris"], ["orion", "Orion"]]) {
+      await en.fill("#search-input", "");
+      await en.type("#search-input", q, { delay: 10 });
+      await en.waitForTimeout(250);
+      const first = await en.evaluate(() => document.querySelector("#search-results li")?.firstChild?.textContent?.trim() || "");
+      log(`  ${JSON.stringify(q)} → ${first}`);
+      if (first !== want) failures.push(`english: search "${q}" gave "${first}", expected "${want}"`);
+    }
+    await en.press("#search-input", "Escape");
+    // Turkish-only letters (ğ, ı, ş, İ) never occur in the English cards; names such as Boötes may carry ö or ü.
+    const TR_ONLY = /[ğıışİŞĞ]/;
+    const card = (open) => en.evaluate(async (open) => {
+      const L = window.lichspec;
+      if (open.star) L.showStar(L.STARS.find((s) => s.name === open.star), { goto: false });
+      else L.showDeep(L.deep.byId(open.deep), { goto: false });
+      await new Promise((r) => setTimeout(r, 300));
+      const panel = document.querySelector("#panel-body");
+      return {
+        title: panel.querySelector(".star-head h2")?.innerText, narration: panel.querySelector(".narration")?.innerText || "",
+        facts: [...panel.querySelectorAll("dl.facts dt")].map((x) => x.innerText), sources: panel.querySelectorAll("ul.sources li").length,
+        text: panel.innerText,
+      };
+    }, open);
+    for (const [open, want] of [[{ star: "Sirius" }, "Sirius"], [{ star: "Betelgeuse" }, "Betelgeuse"], [{ deep: "NGC0224" }, "Andromeda Galaxy"],
+      [{ deep: "NGC1976" }, "Orion Nebula"], [{ deep: "Sgr A*" }, "Sagittarius A*"], [{ deep: "PSR J0534+2200" }, "Crab Pulsar"], [{ deep: "NGC2070" }, null]]) {
+      const c = await card(open);
+      const bad = (c.text.match(TR_ONLY) || [])[0];
+      log(`  ${JSON.stringify(open)} → ${c.title} | ${c.narration.slice(0, 110).replace(/\s+/g, " ")}`);
+      if (want && c.title !== want) failures.push(`english: the card for ${JSON.stringify(open)} is titled "${c.title}"`);
+      if (!/^You are looking at /.test(c.narration)) failures.push(`english: the ${c.title} narration starts "${c.narration.slice(0, 40)}"`);
+      if (!c.facts.includes("Distance")) failures.push(`english: the ${c.title} card has no "Distance" row`);
+      if (open.deep && !c.sources) failures.push(`english: the ${c.title} card lists no sources`);
+      if (bad) {
+        const i = c.text.search(TR_ONLY);
+        failures.push(`english: Turkish text on the ${c.title} card: "…${c.text.slice(Math.max(0, i - 40), i + 30).replace(/\s+/g, " ")}…"`);
+      }
+    }
+    if (flags["dump-shots"]) await dumpShot(en, "english_card");
+    // the language button: back to Turkish, the choice is kept for the next visit
+    await en.click("#btn-lang");
+    await en.waitForFunction(() => document.documentElement.lang === "tr" && window.lichspec && window.lichspec.aladin, null, { timeout: 45000 }).catch(() => {});
+    const back = await en.evaluate(() => ({ lang: document.documentElement.lang, h1: document.querySelector(".intro h1")?.textContent, url: location.search }));
+    log("after the language button:", JSON.stringify(back));
+    if (back.lang !== "tr" || back.h1 !== "Gökyüzüne dokun") failures.push(`english: the language button did not switch to Turkish (${JSON.stringify(back)})`);
+    await en.goto(url, { waitUntil: "domcontentloaded" });
+    const kept = await en.evaluate(() => document.documentElement.lang);
+    if (kept !== "tr") failures.push("english: the language chosen with the button was not kept for the next visit");
     await ctx.close();
   }
 

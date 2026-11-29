@@ -12,6 +12,7 @@
  */
 (function (global) {
   "use strict";
+  const { L, locale } = global.LichI18n;
   const R = Math.PI / 180;
   const clamp1 = (x) => Math.max(-1, Math.min(1, x));
   const norm360 = (x) => ((x % 360) + 360) % 360;
@@ -52,7 +53,8 @@
     const c = Math.sin(de1 * R) * Math.sin(de2 * R) + Math.cos(de1 * R) * Math.cos(de2 * R) * Math.cos((ra1 - ra2) * R);
     return Math.acos(clamp1(c)) / R;
   }
-  const DIR8 = ["kuzey", "kuzeydoğu", "doğu", "güneydoğu", "güney", "güneybatı", "batı", "kuzeybatı"];
+  const DIR8 = L(["kuzey", "kuzeydoğu", "doğu", "güneydoğu", "güney", "güneybatı", "batı", "kuzeybatı"],
+    ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]);
   const dirName = (az) => DIR8[Math.round(norm360(az) / 45) % 8];
 
   // ------------------------------------------------------------------ konum
@@ -68,18 +70,25 @@
     "Asia/Tokyo": ["Tokyo", 35.68, 139.69], "Asia/Kolkata": ["Delhi", 28.61, 77.21], "Asia/Dubai": ["Dubai", 25.20, 55.27],
     "Australia/Sydney": ["Sidney", -33.87, 151.21], "Africa/Johannesburg": ["Johannesburg", -26.20, 28.05],
   };
+  /** Şehirlerin İngilizce adı (aynı olanlar yazılmadı). */
+  const CITY_EN = { "İstanbul": "Istanbul", "Lefkoşa": "Nicosia", "Bakü": "Baku", "Brüksel": "Brussels", "Viyana": "Vienna", "Londra": "London", "Moskova": "Moscow", "Atina": "Athens", "Sidney": "Sydney" };
+  /** "Konumum" düğmesiyle alınan yerin adı; kayıtlı yer hangi dilde adlandırılmış olursa olsun seçili dilde gösterilir. */
+  const MY_PLACE = L("Konumun", "Your location");
   function defaultPlace() {
     try {
       const saved = JSON.parse(localStorage.getItem("lichspec.place") || "null");
-      if (saved && isFinite(saved.lat) && isFinite(saved.lon)) return saved;
+      if (saved && isFinite(saved.lat) && isFinite(saved.lon)) {
+        if (saved.name === "Konumun" || saved.name === "Your location") saved.name = MY_PLACE;
+        return saved;
+      }
     } catch (_) { /* kayıt yoksa saat dilimi */ }
     let tz = "";
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* yok */ }
     const p = TZ_PLACES[tz];
-    if (p) return { name: p[0], lat: p[1], lon: p[2] };
+    if (p) return { name: L(p[0], CITY_EN[p[0]] || p[0]), lat: p[1], lon: p[2] };
     // bilinmeyen saat dilimi: boylam saat farkından, enlem orta kuzey
     const lon = Math.max(-180, Math.min(180, -new Date().getTimezoneOffset() / 4));
-    return { name: "tahmini konum", lat: 40, lon };
+    return { name: L("tahmini konum", "estimated location"), lat: 40, lon };
   }
 
   // ------------------------------------------------------------------ görünüm
@@ -285,8 +294,8 @@
     }
 
     function drawCardinals(w, h) {
-      const main = [["K", 0], ["D", 90], ["G", 180], ["B", 270]];
-      const mid = [["KD", 45], ["GD", 135], ["GB", 225], ["KB", 315]];
+      const main = L([["K", 0], ["D", 90], ["G", 180], ["B", 270]], [["N", 0], ["E", 90], ["S", 180], ["W", 270]]);
+      const mid = L([["KD", 45], ["GD", 135], ["GB", 225], ["KB", 315]], [["NE", 45], ["SE", 135], ["SW", 225], ["NW", 315]]);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (const [lab, az, big] of [...main.map((m) => [...m, true]), ...mid.map((m) => [...m, false])]) {
@@ -357,7 +366,7 @@
         if (state.horizon && state.groundAlpha > 0.85 && altaz(ra, dec).alt < -2) continue;   // opak yerin altı
         const p = project(ra, dec);
         if (!p || p[0] < -60 || p[1] < -20 || p[0] > w + 60 || p[1] > h + 20) continue;
-        const t = (names[abbr] || abbr).toLocaleUpperCase("tr-TR");
+        const t = (names[abbr] || abbr).toLocaleUpperCase(locale);
         ctx.lineWidth = 3;
         ctx.strokeStyle = "rgba(5, 8, 20, 0.7)";
         ctx.strokeText(t, p[0], p[1]);
@@ -473,5 +482,5 @@
     return api;
   }
 
-  global.LichSky = { create, eq2hor, hor2eq, lst, gmst, posAngle, angSep, dirName, defaultPlace, fovFor: fovForBox };
+  global.LichSky = { create, eq2hor, hor2eq, lst, gmst, posAngle, angSep, dirName, defaultPlace, fovFor: fovForBox, MY_PLACE };
 })(window);
