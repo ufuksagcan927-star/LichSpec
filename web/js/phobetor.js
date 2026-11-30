@@ -39,8 +39,8 @@
     });
   }
 
-  async function fetchModel(onStatus) {
-    const r = await fetch(MODEL_URL);
+  async function fetchModel(url, onStatus) {
+    const r = await fetch(url);
     if (!r.ok) throw new Error(`Phobetor modeli indirilemedi (HTTP ${r.status}).`);
     const total = +(r.headers.get("content-length") || 0);
     if (!r.body || !r.body.getReader) return new Uint8Array(await r.arrayBuffer());
@@ -69,17 +69,25 @@
     return ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: "all" });
   }
 
+  /** onnxruntime-web'i (bir kez) yükle; Phobetor'un bütün modelleri aynı çalıştırıcıyı kullanır. */
+  async function runtime(onStatus) {
+    if (!global.ort) {
+      onStatus && onStatus(L("Tarayıcıda model çalıştırıcısı (onnxruntime-web) yükleniyor…", "Loading the model runtime (onnxruntime-web) in your browser…"));
+      await loadScript(ORT_BASE + "ort.min.js");
+    }
+    const ort = global.ort;
+    ort.env.wasm.wasmPaths = ORT_BASE;
+    ort.env.wasm.numThreads = global.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    ort.env.logLevel = "error";
+    return ort;
+  }
+
   /** Modeli ve çalıştırıcıyı (bir kez) yükle. */
   function init(onStatus) {
     if (sessionPromise) return sessionPromise;
     sessionPromise = (async () => {
-      onStatus && onStatus(L("Tarayıcıda model çalıştırıcısı (onnxruntime-web) yükleniyor…", "Loading the model runtime (onnxruntime-web) in your browser…"));
-      if (!global.ort) await loadScript(ORT_BASE + "ort.min.js");
-      const ort = global.ort;
-      ort.env.wasm.wasmPaths = ORT_BASE;
-      ort.env.wasm.numThreads = global.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-      ort.env.logLevel = "error";
-      const model = await fetchModel(onStatus);
+      await runtime(onStatus);
+      const model = await fetchModel(MODEL_URL, onStatus);
       onStatus && onStatus(L("Phobetor hazırlanıyor…", "Getting Phobetor ready…"));
       const eps = (navigator.gpu && !global.LICH_FORCE_WASM) ? ["webgpu", "wasm"] : ["wasm"];
       let lastErr = null;
@@ -438,16 +446,18 @@
         const valOff = (type === 2 && cnt > 4) || type === 5 ? u32(e + 8) : e + 8;
         if (type === 3) res[tag] = u16(e + 8);
         else if (type === 4) res[tag] = u32(e + 8);
+        else if (type === 5 && cnt === 3) res[tag] = [0, 8, 16].map((k) => u32(valOff + k) / (u32(valOff + k + 4) || 1));
         else if (type === 5) res[tag] = u32(valOff) / (u32(valOff + 4) || 1);
         else if (type === 2) { let s = ""; for (let k = 0; k < cnt - 1; k++) s += String.fromCharCode(dv.getUint8(t0 + valOff + k)); res[tag] = s.trim(); }
       }
       return res;
     };
-    const ifd0 = readIfd(u32(4), [0x010f, 0x0110, 0x8769]);
+    const ifd0 = readIfd(u32(4), [0x010f, 0x0110, 0x8769, 0x8825]);
     if (ifd0[0x010f]) out.make = ifd0[0x010f];
     if (ifd0[0x0110]) out.model = ifd0[0x0110];
     if (ifd0[0x8769]) {
-      const ex = readIfd(ifd0[0x8769], [0xa405, 0x920a, 0x9003, 0x829a, 0xa002, 0xa003, 0xa20e, 0xa20f, 0xa210]);
+      const ex = readIfd(ifd0[0x8769], [0xa405, 0x920a, 0x9003, 0x9011, 0x829a, 0xa002, 0xa003, 0xa20e, 0xa20f, 0xa210]);
+      if (ex[0x9011]) out.offset = ex[0x9011];                    // çekim saatinin UTC farkı, ör. "+03:00"
       if (ex[0xa405]) { out.focal35 = ex[0xa405]; out.focal35From = "exif"; }
       if (ex[0x920a]) out.focal = ex[0x920a];
       if (ex[0x9003]) out.date = ex[0x9003];
@@ -467,11 +477,30 @@
       // yalnızca gerçek odak varsa: fotoğraf makinesi (APS-C, 1,5x) varsayımıyla bir başlangıç tahmini
       if (!out.focal35 && out.focal >= 10) { out.focal35 = Math.round(out.focal * 1.5); out.focal35From = "guess"; }
     }
+    // GPS: çekim yeri (telefonlar konum izni varsa yazar)
+    if (ifd0[0x8825]) {
+      const g = readIfd(ifd0[0x8825], [1, 2, 3, 4]);
+      const deg = (v) => (Array.isArray(v) ? v[0] + v[1] / 60 + v[2] / 3600 : NaN);
+      const lat = deg(g[2]) * (g[1] === "S" ? -1 : 1), lon = deg(g[4]) * (g[3] === "W" ? -1 : 1);
+      if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon)) out.gps = { lat, lon };
+    }
     return out;
   }
 
+  /** Başka bir Phobetor modeli için oturum: WebGPU varsa o, yoksa WebAssembly. */
+  async function openModel(url, onStatus) {
+    await runtime(onStatus);
+    const model = await fetchModel(url, onStatus);
+    const eps = (navigator.gpu && !global.LICH_FORCE_WASM) ? ["webgpu", "wasm"] : ["wasm"];
+    let lastErr = null;
+    for (const ep of eps) {
+      try { return { session: await createSession(model, ep), backend: ep }; } catch (e) { lastErr = e; }
+    }
+    throw new Error(L("Model bu tarayıcıda başlatılamadı: ", "The model could not start in this browser: ") + (lastErr && lastErr.message));
+  }
+
   global.LichPhobetor = {
-    init, detect, loadImage, readExif,
+    init, detect, loadImage, readExif, openModel,
     get backend() { return backend; },
     THRESHOLD, ORT_VERSION,
   };

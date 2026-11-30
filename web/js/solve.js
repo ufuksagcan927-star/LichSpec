@@ -158,6 +158,17 @@
     return best;
   };
 
+  /** Başucu (ra, dec) verilen gözlemci için ufkun tol derece altına kadar görünen yıldızlardan yeni bir
+   *  katalog (önbellekli). Ufkun altındaki yarım küre aramaya hiç girmez. */
+  Catalog.prototype.aboveHorizon = function (ra, dec, tol) {
+    const key = [ra.toFixed(1), dec.toFixed(1), tol.toFixed(0)].join("|");
+    if (this.horizonCache && this.horizonCache.key === key) return this.horizonCache.cat;
+    const z = radec2v(ra, dec), lim = Math.sin(-tol * D2R);
+    const sub = new Catalog(this.stars.filter((s, i) => dot(this.u[i], z) >= lim), Infinity);
+    this.horizonCache = { key, cat: sub };
+    return sub;
+  };
+
   Catalog.prototype.countBrighter = function (m) {
     let lo = 0, hi = this.n;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (this.mag[mid] <= m) lo = mid + 1; else hi = mid; }
@@ -411,7 +422,9 @@
     const cx = (W - 1) / 2, cy = (H - 1) / 2;
     const omega = solidAngle(W, H, f);
     // görüntüye düşmesi beklenen katalog yıldızı sayısı ~ hedef olacak şekilde parlaklık sınırı
-    const target = Math.max(18, 3 * N);
+    // Işık kirliliğinde fotoğrafta yalnızca birkaç parlak yıldız kalır: katalog da o kadar derin tutulur,
+    // yoksa görüntüde olmayan sönük katalog yıldızları aday çiftleri boğar.
+    const target = Math.max(12, Math.min(3 * N, Math.round(1.6 * det.length)));
     let k = Math.round((target * 4 * Math.PI) / omega);
     k = Math.max(60, Math.min(cat.n, k));
     const mlim = cat.mag[k - 1];
@@ -632,6 +645,9 @@
     const det = demoteChains(detections.slice().sort((a, b) => b.flux - a.flux), W, H);
     if (det.length < 5) return { ok: false, reason: "few_stars", nDet: det.length };
     const N = Math.min(opts.nTriangle || 12, det.length);
+    // Çekim yeri ve saati biliniyorsa (EXIF ya da ziyaretçinin konumu) yalnızca o an ufkun üstündeki
+    // gökyüzü aranır: aday üçgenler yarıya iner, ufkun altına düşen yanlış çözümler baştan elenir.
+    if (opts.zenith) catalog = catalog.aboveHorizon(opts.zenith.ra, opts.zenith.dec, opts.zenith.tolDeg || 5);
     const ctx = { cat: catalog, det, W, H, N };
     const budget = { left: () => limit - (Date.now() - t0) };
     const longSide = Math.max(W, H), diag = Math.hypot(W, H);
@@ -645,27 +661,37 @@
     grid.sort((a, b) => Math.abs(Math.log(a / fPrior)) - Math.abs(Math.log(b / fPrior)));
     let tried = 0;
     const stats = { tested: 0 };
-    // iki tur: önce en parlak 8 yıldızın üçgenleri (hızlı), bulunamazsa 14 yıldız
+    // iki tur: önce en parlak 8 yıldızın üçgenleri (hızlı), bulunamazsa 14 yıldız. EXIF'te odak varsa
+    // o odağın ±%15 çevresi iki turla birden önce denenir; az yıldızlı (şehir) fotoğraflarda bütün odak
+    // ızgarasını taramaya süre yetmiyor.
     const passes = N > 8 ? [8, Math.min(14, det.length)] : [N];
-    for (const n of passes) {
+    const near = opts.focal35 ? grid.filter((f) => Math.abs(Math.log(f / fPrior)) < 0.15) : [];
+    const plan = [];
+    for (const n of passes) for (const f of near) plan.push([n, f]);
+    for (const n of passes) for (const f of grid) if (!near.includes(f)) plan.push([n, f]);
+    for (const [n, f] of plan) {
       ctx.N = n;
-      for (const f of grid) {
-        if (budget.left() <= 0) break;
-        tried++;
-        if (opts.onProgress && tried % 4 === 1) opts.onProgress(tried, grid.length * passes.length);
-        const r = tryFocal(ctx, f, step / 2 + 0.012, budget, stats);
-        if (!r) continue;
-        const p = polish(ctx, r.cam);
-        if (p.pairs.length < 6 || p.logp > -9) continue;
-        const cam = p.cam;
-        const center = cam.pix2world((W - 1) / 2, (H - 1) / 2);
-        const hfov = 2 * Math.atan(W / 2 / cam.f) * R2D, vfov = 2 * Math.atan(H / 2 / cam.f) * R2D;
-        return {
-          ok: true, cam, center, hfov, vfov, pairs: p.pairs, rms: p.rms, logp: p.logp, radius: p.radius,
-          focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length, det,
-          pixscale: (3600 * R2D) / cam.f,
-        };
-      }
+      if (budget.left() <= 0) break;
+      tried++;
+      if (opts.onProgress && tried % 4 === 1) opts.onProgress(tried, plan.length);
+      const r = tryFocal(ctx, f, step / 2 + 0.012, budget, stats);
+      if (!r) continue;
+      const p = polish(ctx, r.cam);
+      if (p.pairs.length < 6 || p.logp > -9) continue;
+      // Gerçek çözümlerde yıldızlar birkaç piksel içinde oturur; büyük kalıntı rastlantısal bir
+      // eşleşmeyi gösterir (az yıldızlı fotoğraflarda yanlış yere oturan çözümler böyleydi).
+      if (!(p.rms <= Math.max(2.5, 0.002 * diag))) continue;
+      // EXIF odağıyla çok çelişen görüş açısı: büyük olasılıkla yanlış eşleşme
+      if (opts.focal35 && opts.focal35From === "exif" && Math.abs(Math.log(p.cam.f / fPrior)) > 0.4) continue;
+      const cam = p.cam;
+      const center = cam.pix2world((W - 1) / 2, (H - 1) / 2);
+      const hfov = 2 * Math.atan(W / 2 / cam.f) * R2D, vfov = 2 * Math.atan(H / 2 / cam.f) * R2D;
+      return {
+        // eşleşmeler HIP numarasıyla: ufuk kısıtıyla alt katalog kullanıldıysa sıra numaraları farklı
+        ok: true, cam, center, hfov, vfov, pairs: p.pairs, hips: p.pairs.map(([, i]) => catalog.stars[i].hip), rms: p.rms, logp: p.logp, radius: p.radius,
+        focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length, det,
+        pixscale: (3600 * R2D) / cam.f, horizonPrior: !!opts.zenith,
+      };
     }
     return { ok: false, reason: budget.left() <= 0 ? "timeout" : "no_match", focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length };
   }
@@ -687,7 +713,7 @@
           if (r.ok) {
             const c = r.cam;
             r.cam = { R: c.R, f: c.f, cx: c.cx, cy: c.cy, k1: c.k1, k2: c.k2, rpix: c.rpix };
-            r.pairs = r.pairs.map(([d, i, dx, dy]) => [d, catalog.stars[i].hip, dx, dy]);
+            r.pairs = r.pairs.map(([d, , dx, dy], t) => [d, r.hips[t], dx, dy]);
           }
           self.postMessage({ type: "result", result: r });
         }

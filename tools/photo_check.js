@@ -7,7 +7,7 @@
  * Uploads every photo listed in <photo-dir>/cases.json (tools/make_test_photos.py) to the site the way a
  * visitor would. In the page, Phobetor (onnxruntime-web) finds the stars and LichSolve matches the star
  * pattern against the bright-star catalogue. Checks that the photo lands where it was taken. Prints one
- * line per photo; exits 1 if a photo marked must_solve is not solved or lands in the wrong place.
+ * line per photo; exits 1 if a photo marked must_solve is not solved, or if any photo lands in the wrong place.
  */
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -131,18 +131,19 @@ function brightStarsInFrame(page) {
       r = { error: "timeout: " + e.message.split("\n")[0] };
     }
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
-    let ok = false, where = "";
+    let ok = false, where = "", misplaced = false;
     if (r.error) where = "ERROR " + r.error;
     else if (r.status !== "solved") where = `not solved (${r.solver && r.solver.reason})`;
     else {
       const d = sepDeg(r.center.ra, r.center.dec, c.expect.ra, c.expect.dec);
       ok = d <= c.expect.within_deg;
+      misplaced = !ok;            // a wrong answer is worse than none: it fails the check even when solving is optional
       where = `centre ${r.center.ra.toFixed(2)} ${r.center.dec.toFixed(2)} (off ${d.toFixed(2)}°, allowed ${c.expect.within_deg}°)`
         + ` fov ${r.fov.h.toFixed(1)}°×${r.fov.v.toFixed(1)}°${c.expect.fov ? ` (asked ${c.expect.fov}°)` : ""}`
         + ` | ${r.stars} stars named, rms ${r.solver.rms.toFixed(2)} px, solver ${(r.solver.ms / 1000).toFixed(1)} s`;
     }
     const ph = r.phobetor ? `Phobetor ${r.phobetor.n} stars (${r.phobetor.backend}, ${(r.phobetor.ms / 1000).toFixed(1)} s)` : "";
-    console.log(`- ${ok ? "OK  " : c.must_solve ? "FAIL" : "miss"} ${c.file} [${c.kind}] ${secs} s | ${ph} | ${where}`);
+    console.log(`- ${ok ? "OK  " : c.must_solve || misplaced ? "FAIL" : "miss"} ${c.file} [${c.kind}] ${secs} s | ${ph} | ${where}`);
     if (r.names && r.names.length) console.log(`      stars: ${r.names.join(", ")} | constellations: ${r.constellations.join(", ")}`);
     if (r.deep && r.deep.length) console.log(`      deep sky: ${r.deep.join(", ")}`);
     if (c.source) console.log(`      source: ${c.source}`);
@@ -169,7 +170,7 @@ function brightStarsInFrame(page) {
       dumpData("dets_" + c.file.replace(/\.\w+$/, ""), info);
       if (flags["dump-shots"] === "1") await dumpShot(page, "fail_" + c.file.replace(/\.\w+$/, ""));
     }
-    if (!ok && c.must_solve) failures.push(c.file);
+    if ((!ok && c.must_solve) || misplaced) failures.push(c.file);
     if (flags["readme-shots"] === "1" && ok && c.file === readmeFile) await dumpShot(page, "readme_photo", { full: true });
     if (flags["dump-shots"] === "1" && ok && shots < 3 && (shots === 0 || !c.kind.startsWith("synthetic"))) {
       await dumpShot(page, "photo_" + c.file.replace(/\.\w+$/, ""));

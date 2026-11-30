@@ -52,6 +52,19 @@ SYNTH = {
                              kind="synthetic camera stack"),
 }
 
+# Light-polluted city skies with phone EXIF (focal length, time, GPS of Istanbul; the time is the moment the
+# field is highest that night). Fewer and fewer stars: about 15, 8 and 5 stars brighter than the sky glow.
+# The solver may give up on the faintest level, but it must never place a photo in the wrong part of the sky.
+CITY = dict(hfov=67, size=[1024, 768], fwhm=2.4, sky=400, white=6000, read=4, q=80, nr=0.7, grad=2.0, fg=0.18,
+            skycol=[1.2, 1.0, 0.75])
+CITY_FIELDS = {"uma": (175, 55, -20, "2026-03-20"), "ori": (84, 0, 8, "2026-01-15"), "cyg": (300, 38, 40, "2026-08-10"),
+               "cas": (15, 60, 170, "2026-11-30"), "leo": (160, 18, -10, "2026-04-05")}
+CITY_LEVELS = {"az": 10.0, "cok": 9.4, "asiri": 8.9}
+for _fn, (_ra, _dec, _roll, _date) in CITY_FIELDS.items():
+    for _lv, _m0 in CITY_LEVELS.items():
+        SYNTH[f"city_{_fn}_{_lv}"] = dict(CITY, ra=_ra, dec=_dec, roll=_roll, m0=_m0, kind=f"synthetic city sky ({_lv})",
+                                          must_solve=False, exif=dict(place=(41.0, 29.0, 3), date=_date))
+
 # Freely licensed night-sky photos on Wikimedia Commons (resized by Commons to 1600 px):
 # (file name, centre of the photographed constellation (ra, dec), allowed distance in degrees)
 ORION = (84.05, -1.2, 30)
@@ -147,7 +160,44 @@ def render(c, out, cat, seed):
     pil = Image.fromarray((np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8))
     if c.get("nr"):
         pil = pil.filter(ImageFilter.GaussianBlur(c["nr"]))
-    pil.save(out, quality=c.get("q", 85))
+    pil.save(out, quality=c.get("q", 85), **({"exif": make_exif(c)} if c.get("exif") else {}))
+
+
+def gmst_deg(t):
+    """Greenwich ortalama yıldız zamanı (derece), t: UTC datetime."""
+    jd = t.timestamp() / 86400 + 2440587.5
+    return (280.46061837 + 360.98564736629 * (jd - 2451545.0)) % 360
+
+
+def make_exif(c):
+    """Telefon fotoğrafı gibi EXIF: 35 mm karşılığı odak, çekim saati (yerel saat + UTC farkı) ve isteğe bağlı
+    GPS. Saat, alanın merkezinin o gece gözlem yerinden en yüksekte olduğu an seçilir (10 dakikalık adımlarla)."""
+    from datetime import datetime, timedelta, timezone
+    e = c["exif"]
+    W, H = c["size"]
+    f = (W / 2) / np.tan(c["hfov"] / 2 * D2R)
+    ex = Image.Exif()
+    ex[0x010F], ex[0x0110] = "LichSpec", "synthetic phone"
+    sub = ex.get_ifd(0x8769)
+    sub[0xA405] = int(round(f * 43.27 / np.hypot(W, H)))
+    lat, lon, tz = e["place"]
+    t0 = datetime.fromisoformat(e["date"] + "T18:00:00").replace(tzinfo=timezone(timedelta(hours=tz)))
+    best = None
+    for k in range(0, 13 * 6):                       # 18:00 - 07:00 yerel saat
+        t = t0 + timedelta(minutes=10 * k)
+        ha = (gmst_deg(t.astimezone(timezone.utc)) + lon - c["ra"]) * D2R
+        alt = np.arcsin(np.sin(lat * D2R) * np.sin(c["dec"] * D2R) + np.cos(lat * D2R) * np.cos(c["dec"] * D2R) * np.cos(ha))
+        if best is None or alt > best[0]:
+            best = (alt, t)
+    t = best[1]
+    sub[0x9003] = t.strftime("%Y:%m:%d %H:%M:%S")
+    if e.get("offset", True):
+        sub[0x9011] = f"{'+' if tz >= 0 else '-'}{abs(tz):02d}:00"
+    if e.get("gps", True):
+        dms = lambda v: (float(int(abs(v))), float(int(abs(v) * 60) % 60), round(abs(v) * 3600 % 60, 2))
+        g = ex.get_ifd(0x8825)
+        g[1], g[2], g[3], g[4] = ("N" if lat >= 0 else "S"), dms(lat), ("E" if lon >= 0 else "W"), dms(lon)
+    return ex
 
 
 def fetch(url, timeout=90, report=False):
@@ -168,7 +218,7 @@ def main():
     cat = load_catalog()
     for n, (name, c) in enumerate(SYNTH.items()):
         render(c, out / f"{name}.jpg", cat, seed=n + 1)
-        cases.append(dict(file=f"{name}.jpg", kind=c.get("kind", "synthetic phone-like"), must_solve=True,
+        cases.append(dict(file=f"{name}.jpg", kind=c.get("kind", "synthetic phone-like"), must_solve=c.get("must_solve", True),
                           expect=dict(ra=c["ra"], dec=c["dec"], fov=c["hfov"], within_deg=0.5)))
         print("made", name)
     if "--real" in sys.argv:

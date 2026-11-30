@@ -259,6 +259,9 @@ def main():
         val = json.load(open(sys.argv[sys.argv.index("--val") + 1], encoding="utf-8")).get("ozet")
     model, meta = build(ck, val)
     onnx.save(model, dst)
+    # the page reads the metadata (classes, thresholds, normalisation, properties) from a small sidecar file
+    with open(dst.rsplit(".", 1)[0] + ".json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
     import os
     print(f"{dst}: {os.path.getsize(dst) / 1e6:.1f} MB, {sum(v.size for v in ck['model'].values())} parameters")
     print(json.dumps(meta, ensure_ascii=False))
