@@ -97,6 +97,24 @@ Tarayıcıda (WebAssembly, tek iş parçacığı, 800 piksel) Phobetor bir foto�
 - Çözülemeyen üçünden biri tek bir fotoğraf değil (aynı alanın yan yana iki kopyası). Diğer ikisinde ev ve sokak ışıkları yıldızlardan parlak: eşleştirme en parlak noktalardan başladığı için ışıklar üçgenlere giriyor ve 45 saniyelik süre doluyor. Kırpmanın etkisi Phobetor'un bu iki fotoğraftaki tespitleri üzerinde denendi: evli fotoğrafın ışıklı alt kısmı kesilince 1,3 saniyede çözüldü, bulutlu fotoğraf kesilince de çözülmedi.
 - Tarayıcıda (WebAssembly) Phobetor fotoğraf başına 5–8 saniye, eşleştirme 0,1–2,5 saniye sürdü.
 
+### Şehir ışığı altında: ufuk önbilgisi ve yıldızı elle gösterme
+
+Işık kirliliğinde fotoğrafta 3–15 parlak yıldız kalır ve tespitlerin bir kısmı sahte olur. Üç şey eklendi:
+
+- **Ufuk önbilgisi.** Fotoğrafın EXIF'inde çekim saati (ve varsa UTC farkı) ile GPS konumu varsa, önce yalnızca o an ufkun üstündeki gökyüzü aranır (GPS yoksa sitede seçili yer, pay daha geniş). EXIF'teki odak uzaklığının ±%15 çevresi ilk denenir.
+- **Anlamlılık parlak yıldızlarla da hesaplanır.** Önceden rastlantı olasılığı görüntüdeki bütün katalog yıldızlarıyla (V ≤ 6,5) hesaplanıyordu; şehirde bu yıldızların çoğu görünmediği için 13 doğru eşleşme bile "rastlantı olabilir" sayılıp reddediliyordu. Şimdi en parlak (tespit sayısının iki katı kadar) katalog yıldızıyla da hesaplanır, ikisinden anlamlı olanı alınır (iki sınama olasılığı en çok iki katına çıkarır; eşik yine 10⁻⁹). Ayrıca yıldızların ortalama sapması 2,5 pikseli aşan ya da EXIF odağıyla çok çelişen çözümler reddedilir. Rastgele noktalardan oluşan 40 sahte "fotoğrafta" yanlış çözüm çıkmadı.
+- **Yıldızı elle gösterme.** Desen yine eşleşmezse (1–2 yıldız görünüyorsa olanaksız) fotoğraftaki en parlak 8 nokta numaralanır; kullanıcı birine dokunup hangi yıldız olduğunu seçer. Liste çekim anında ufkun üstündeki parlak yıldızlardır (yönü ve yüksekliğiyle). Saat ve yer biliniyorsa tek yıldız yeter: telefonun dik tutulduğu (görüntünün yatay kenarı ufka paralel) varsayılır. İki yıldız işaretlenince varsayım gerekmez, odak da iki yıldız arasındaki açıdan bulunabilir (`LichSolve.pointing`). Sonuç "yaklaşık" diye yazılır.
+
+Yapay şehir fotoğraflarıyla (`make_test_photos.py`, 5 alan × 3 ışık kirliliği düzeyi, İstanbul konumu ve EXIF'li): Phobetor en az ışık kirliliğinde kadrajdaki V < 3,5 yıldızların ancak üçte birini buluyor, diğer düzeylerde daha azını; asıl sınır bu. Yıldızların çoğu bulunduğunda (Avcı) fotoğraf 0,03° doğrulukla çözülüyor; hiçbir şehir fotoğrafı yanlış yere oturmuyor. Elle göstermede Kuğu fotoğrafında Vega ve Deneb işaretlenince merkez 0,04° doğru çıktı; yalnızca Vega işaretlenince (telefon dik varsayımıyla) birkaç derece.
+
+## Arşiv görüntüsünde derin gök taraması
+
+Bir galaksinin, bulutsunun ya da kümenin kartında "Çevresini arşiv görüntüsünde tara" düğmesi vardır (`web/js/arsiv.js`). Cismin çevresinin DSS2 kırmızı, mavi ve kızılötesi plak taramaları IRSA Finder Chart servisinden doğrudan tarayıcıya iner (FITS) ve Phobetor geniş alan modeli (`models/phobetor_genis.onnx`, OpenNGC etiketleriyle eğitildi) tarayıcıda çalışır. Model galaksi, açık küme, küresel küme, gezegenimsi bulutsu, salma ve yansıma bulutsusu, süpernova kalıntısı bulur; boyutunu ve basıklığını tahmin eder. Bulunanlar OpenNGC'deki cisimlerle karşılaştırılır: katalogdaki karşılığı ve türünün tutup tutmadığı, katalogda karşılığı olmayan tespitler ("aday ya da yanlış tespit") ve modelin kaçırdığı katalog cisimleri listelenir. Hiçbir sonuç kataloğa yazılmaz.
+
+Görüntü eğitim verisiyle (`phobetor/data/genis_alan_dataset.py`) aynı hazırlanır: alan = 3,5 × büyük eksen (8′–60′), kuzey yukarı TAN ızgarası, ölçek max(1″, alan/768); bantlar iki doğrusal yeniden örneklenir. Hizalama FITS başlığındaki CD matrisiyle değil DSS plak çözümüyle (AMD polinomu) yapılır, çünkü astropy de onu kullanıyor (CD matrisi ondan 0,3 piksele kadar sapıyor). `tools/archive_check.js` siteyi gerçek tarayıcıda çalıştırıp modelin girdisini kaydeder, `tools/archive_check.py` aynı FITS dosyalarından eğitim hattının (astropy + reproject + `common.normalize`) girdisini yeniden kurar: dört alanda (M51, M57, NGC 891, M13) fark 0, tespit konumları aynı, skorlar ±0,001.
+
+Geniş alan modeli sitede yoksa düğme görünmez.
+
 ## Kataloğu yeniden üretmek
 
 ```bash

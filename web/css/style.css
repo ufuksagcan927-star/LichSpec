@@ -235,6 +235,10 @@ dialog.upload::backdrop { background: #05060cb3; }
 .photo-wrap .arc circle.active { stroke: #fff; stroke-width: 2.8; }
 .photo-wrap .cat circle { fill: none; stroke: #cfd6ff; stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .photo-wrap .cat text { fill: #cfd6ff; fill-opacity: .8; font-size: 11px; pointer-events: none; }
+.photo-wrap .pick circle { fill: none; stroke: #ffd36a; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; }
+.photo-wrap .pick circle.active { stroke: #fff; stroke-width: 3; }
+.photo-wrap .pick circle.pinned { stroke: var(--pink); }
+.photo-wrap .pick text { pointer-events: none; }
 .archive-note { font-size: 12px; margin: 12px 0 0; }
 .deep-actions { margin-top: 14px; }
 .solve-actions { display: flex; justify-content: flex-end; margin-top: 14px; }

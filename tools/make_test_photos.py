@@ -54,7 +54,8 @@ SYNTH = {
 
 # Light-polluted city skies with phone EXIF (focal length, time, GPS of Istanbul; the time is the moment the
 # field is highest that night). Fewer and fewer stars: about 15, 8 and 5 stars brighter than the sky glow.
-# The solver may give up on the faintest level, but it must never place a photo in the wrong part of the sky.
+# The solver may give up (Phobetor finds only some of the bright stars here), but it must never place a photo in
+# the wrong part of the sky; Orion at the lightest level has to be solved.
 CITY = dict(hfov=67, size=[1024, 768], fwhm=2.4, sky=400, white=6000, read=4, q=80, nr=0.7, grad=2.0, fg=0.18,
             skycol=[1.2, 1.0, 0.75])
 CITY_FIELDS = {"uma": (175, 55, -20, "2026-03-20"), "ori": (84, 0, 8, "2026-01-15"), "cyg": (300, 38, 40, "2026-08-10"),
@@ -63,7 +64,7 @@ CITY_LEVELS = {"az": 10.0, "cok": 9.4, "asiri": 8.9}
 for _fn, (_ra, _dec, _roll, _date) in CITY_FIELDS.items():
     for _lv, _m0 in CITY_LEVELS.items():
         SYNTH[f"city_{_fn}_{_lv}"] = dict(CITY, ra=_ra, dec=_dec, roll=_roll, m0=_m0, kind=f"synthetic city sky ({_lv})",
-                                          must_solve=False, exif=dict(place=(41.0, 29.0, 3), date=_date))
+                                          must_solve=(_fn, _lv) == ("ori", "az"), exif=dict(place=(41.0, 29.0, 3), date=_date))
 
 # Freely licensed night-sky photos on Wikimedia Commons (resized by Commons to 1600 px):
 # (file name, centre of the photographed constellation (ra, dec), allowed distance in degrees)

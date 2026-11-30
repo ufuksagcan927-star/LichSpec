@@ -244,7 +244,7 @@
    * Görüntüdeki yıldızları bul. img: loadImage'in döndürdüğü nesne.
    * Döner: {det: [{x, y, score, flux, sat}], backend, ms, threshold, noise}
    */
-  async function detect(img, { onStatus } = {}) {
+  async function detect(img, { onStatus, threshold = THRESHOLD } = {}) {
     let { session } = await init(onStatus);
     const { W, H } = img;
     const t0 = performance.now();
@@ -284,7 +284,7 @@
     const det = [];
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
       const o = y * W + xx, h = heat[o];
-      if (!(h >= THRESHOLD)) continue;          // NaN de elenir
+      if (!(h >= threshold)) continue;          // NaN de elenir
       let peak = true;
       for (let dy = -1; dy <= 1 && peak; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
@@ -307,7 +307,7 @@
     }
     const out = measureSaturated(det, lum, sat, back.bg, W, H);
     out.sort((a, b) => b.flux - a.flux);
-    return { det: out, backend, ms: Math.round(performance.now() - t0), threshold: THRESHOLD, noise: back.noise };
+    return { det: out, backend, ms: Math.round(performance.now() - t0), threshold, noise: back.noise };
   }
 
   /**
