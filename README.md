@@ -56,13 +56,23 @@ Deployment: GitHub Pages (`.github/workflows/pages.yml`, Settings → Pages → 
 
 ## The models
 
-The name comes from the pulsar **Lich (PSR B1257+12)**, the first star found to host planets. Its three planets name the models:
+The name comes from the pulsar **Lich (PSR B1257+12)**, the first star found to host planets. Its three planets name the models, and each has its own repository. LichSpec is the pulsar in the middle: the site and the project that ties them together.
 
-| Model | Role | Status |
-|---|---|---|
-| **Phobetor** | Detects, segments and identifies stars in space images | Euclid mode trained (test precision 0.90, recall 0.76); runs in the browser on uploaded photos. A phone-photo fine-tune would help faint stars |
-| **Poltergeist** | Predicts elements and compounds from a source's spectrum | Preview in the star card ([M/H] → composition, expected lines labelled "not measured") |
-| **Draugr** | Explains the findings in plain language | Template narration from measured fields; LLM version planned |
+| | Planet (orbit) | Model | Role |
+|---|---|---|---|
+| ◉ | **Lich**, PSR B1257+12 | **[LichSpec](https://github.com/ufuksagcan927-star/LichSpec)** (this repository) | The sky explorer: runs the models in the browser and shows their results with sources |
+| ● | **Draugr** (A, 0.19 AU, 25 days) | **[Draugr](https://github.com/ufuksagcan927-star/Dragur)** | Explains the findings in plain language |
+| ● | **Poltergeist** (B, 0.36 AU, 66 days) | **[Poltergeist](https://github.com/ufuksagcan927-star/Poltergeist)** | Predicts temperature, gravity, metallicity and elements from a star's spectrum |
+| ● | **Phobetor** (C, 0.46 AU, 98 days) | **[Phobetor](https://github.com/ufuksagcan927-star/Phobetor)** | Finds and classifies stars, galaxies, nebulae and clusters in sky images |
+
+Where they stand:
+
+- **Phobetor** has three trained modes, each published as its own release in the Phobetor repository:
+  - **PHAST** (Hubble ACS, Andromeda's disk, ~61 million catalogue stars): 98.3% of stars brighter than 22 mag found; recall 87.9%, precision 96.5% over all 9.9 million test stars.
+  - **Wide-field** (DSS2 plates, OpenNGC labels, 9 classes): test F1 0.83 for galaxies, 0.67 planetary nebulae, 0.51 globular clusters; the rarer nebula classes are not learned yet (a cleaned v2 is planned). Runs on the site as "scan its field in the archive image".
+  - **Euclid** (Euclid Q1, star / not a star): validation precision 0.90, recall 0.83. Finds the stars in uploaded night photos.
+- **Poltergeist** (Gaia XP spectra + GALAH DR4, 45,239 stars): temperature ±65 K, log g ±0.10, [Fe/H] ±0.07 on 8,834 test stars; 12 elements within ±0.2 dex for over 90% of stars, the neutron-capture elements still weak. On the site as a preview in the star card.
+- **Draugr** narrates only measured values, with their sources, from templates; an LLM version is planned.
 
 ## Data and credits
 
