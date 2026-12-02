@@ -36,8 +36,8 @@ fs.mkdirSync(path.join(out, "irsa"), { recursive: true });
   await page.route(/^https:\/\/irsa\.ipac\.caltech\.edu\/applications\/finderchart\/servlet\/api\?/, async (r) => {
     const u = r.request().url();
     const f = path.join(out, "irsa", crypto.createHash("sha1").update(u).digest("hex").slice(0, 16) + ".fits");
+    log.push({ url: u, file: f });   // in request order (= band order), before the download finishes
     if (!fs.existsSync(f)) await run("curl", ["-sfL", "--retry", "3", "-o", f + ".part", u]).then(() => fs.renameSync(f + ".part", f));
-    log.push({ url: u, file: f });
     r.fulfill({ path: f, contentType: "image/fits", headers: { "access-control-allow-origin": "*" } });
   });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));

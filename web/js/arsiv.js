@@ -260,7 +260,14 @@
       det.push(d);
     }
     det.sort((a, b) => b.score - a.score);
-    return det.slice(0, 80);
+    // Büyük bir bulutsu ya da galaksinin içinde birkaç tepe çıkabiliyor (M27'de 5): daha güçlü bir tespitin
+    // tahmin edilen yarıçapı içine düşen aynı sınıftan tespitler gösterilmez (yalnızca ekranda; ölçümde değil).
+    const kept = [];
+    for (const d of det) {
+      if (kept.some((k) => k.cls === d.cls && Math.hypot(k.x - d.x, k.y - d.y) < Math.max(6, 0.5 * (k.boyut_px || 0)))) continue;
+      kept.push(d);
+    }
+    return kept.slice(0, 80);
   }
 
   /** Katalogdaki cisimlerle eşle: her tespit, yarıçap içindeki en yakın boş cisme (skor sırasıyla). */
