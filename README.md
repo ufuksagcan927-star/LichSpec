@@ -80,4 +80,4 @@ Gaia data © ESA/Gaia/DPAC (CC BY-SA 3.0 IGO); the Hipparcos Catalogue (ESA 1997
 
 ## Licence
 
-Code: [MIT](LICENSE). The bundled star catalogue (`web/data/bright_stars.json`) contains Gaia DR3 values and is shared under CC BY-SA 3.0 IGO; the deep-sky catalogue (`web/data/deep_sky.json`) is derived from OpenNGC and shared under CC BY-SA 4.0, as described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Code: [MIT](LICENSE). The bundled star catalogue (`web/data/bright_stars.json`, split for the site into `stars_core.json` and `stars_detail.json`) contains Gaia DR3 values and is shared under CC BY-SA 3.0 IGO; the deep-sky catalogue (`web/data/deep_sky.json`) is derived from OpenNGC and shared under CC BY-SA 4.0, as described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

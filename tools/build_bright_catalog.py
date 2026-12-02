@@ -383,6 +383,11 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "stars": out, "extra": extra}, f, ensure_ascii=False, separators=(",", ":"))
     print(f"wrote {len(out)} stars + {len(extra)} extra to {a.out}", file=sys.stderr)
+    # the site loads the catalogue in two parts (positions and names first, card details later)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from split_star_catalog import split
+    for p in split(a.out):
+        print(f"wrote {p}", file=sys.stderr)
 
 
 if __name__ == "__main__":
