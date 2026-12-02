@@ -70,7 +70,7 @@ Where they stand:
 - **Phobetor** has three trained modes, each published as its own release in the Phobetor repository:
   - **PHAST** (Hubble ACS, Andromeda's disk, ~61 million catalogue stars): 98.3% of stars brighter than 22 mag found; recall 87.9%, precision 96.5% over all 9.9 million test stars.
   - **Wide-field** (DSS2 plates, OpenNGC labels, 9 classes): test F1 0.83 for galaxies, 0.67 planetary nebulae, 0.51 globular clusters; the rarer nebula classes are not learned yet (a cleaned v2 is planned). Runs on the site as "scan its field in the archive image".
-  - **Euclid** (Euclid Q1, star / not a star): validation precision 0.90, recall 0.83. Finds the stars in uploaded night photos.
+  - **Euclid** (Euclid Q1): the star mode reaches precision 0.90, recall 0.76 on the test split and finds the stars in uploaded night photos; the multi-class mode (star / galaxy / quasar) reaches F1 0.83 / 0.93 / 0.46.
 - **Poltergeist** (Gaia XP spectra + GALAH DR4, 45,239 stars): temperature ±65 K, log g ±0.10, [Fe/H] ±0.07 on 8,834 test stars; 12 elements within ±0.2 dex for over 90% of stars, the neutron-capture elements still weak. On the site as a preview in the star card.
 - **Draugr** narrates only measured values, with their sources, from templates; an LLM version is planned.
 
