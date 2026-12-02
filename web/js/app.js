@@ -154,7 +154,8 @@
   }
 
   async function initSky() {
-    await A.init;
+    // WebGL2 olmayan ya da WebAssembly'yi engelleyen tarayıcıda A.init hiç bitmeyebilir.
+    await withTimeout(A.init, 20000, L("Aladin Lite 20 saniyede başlamadı (tarayıcıda WebGL2 kapalı olabilir)", "Aladin Lite did not start in 20 seconds (WebGL2 may be off in this browser)"));
     // Açılışta gözlemcinin yerinden güneye, ufkun 35° üstüne bakılır.
     const place = LichSky.defaultPlace();
     const start = LichSky.hor2eq(35, 180, LichSky.lst(new Date(), place.lon), place.lat);
@@ -1602,34 +1603,79 @@
     $("#ground-alpha").value = Math.round(savedGround() * 100);
   }
 
+  /**
+   * Açılış adımları durum satırında yazılır. Bir adım takılırsa ya da hata verirse "Gökyüzü yükleniyor…"
+   * yazısında sonsuza kadar beklemek yerine hangi adımda kalındığı ve hata metni gösterilir.
+   */
+  const BOOT = {
+    catalog: L("Yıldız kataloğu yükleniyor…", "Loading the star catalogue…"),
+    aladin: L("Gökyüzü görüntüleyicisi (Aladin Lite) yükleniyor…", "Loading the sky viewer (Aladin Lite)…"),
+    sky: L("Gökyüzü başlatılıyor…", "Starting the sky…"),
+  };
+  let bootStep = null, booted = false;
+  const RELOAD = L(" Sayfayı yenilemeyi dene (bilgisayarda Ctrl+F5).", " Try reloading the page (Ctrl+F5 on a computer).");
+  function bootStatus(step) {
+    bootStep = step;
+    $("#sky-status").textContent = BOOT[step];
+  }
+  function bootFail(msg) {
+    if (booted) return;
+    booted = true;   // ilk hata ekranda kalır
+    $("#sky-status").textContent = msg + RELOAD;
+    console.error("LichSpec açılışı:", bootStep, msg);
+  }
+  function bootErrorText(e) {
+    return (e && (e.message || e.reason && e.reason.message)) || String(e && (e.reason || e) || "");
+  }
+  // Açılış sırasındaki son hata yalnız not edilir: Aladin ulaşılamayan bir görüntü sunucusu için de hata
+  // fırlatıyor ama gökyüzü yine açılıyor. Bekçi süresi dolarsa bu not da gösterilir.
+  let lastBootError = "";
+  window.addEventListener("error", (e) => { if (!booted) lastBootError = bootErrorText(e); });
+  window.addEventListener("unhandledrejection", (e) => { if (!booted) lastBootError = bootErrorText(e); });
+  const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))]);
+
   async function main() {
+    // Bekçi: 45 saniyede gökyüzü açılmadıysa hangi adımda kalındığını yaz.
+    setTimeout(() => {
+      if (!booted && bootStep) bootFail(L(`Gökyüzü 45 saniyedir açılamadı, şu adımda bekliyor: ${BOOT[bootStep]} İnternet bağlantısı yavaş olabilir.`,
+        `The sky has not opened in 45 seconds; it is waiting at: ${BOOT[bootStep]} The connection may be slow.`)
+        + (lastBootError ? L(` Son hata: ${lastBootError}.`, ` Last error: ${lastBootError}.`) : ""));
+    }, 45000);
+    bootStatus("catalog");
     document.querySelectorAll(".deep-legend canvas[data-g]").forEach((c) => LichDeep.legendIcon(c, c.dataset.g));
     initLayersMenu();
     initUpload();
     try {
-      await Promise.all([loadCatalog(), loadConstellations()]);
+      await withTimeout(Promise.all([loadCatalog(), loadConstellations()]), 30000, L("30 saniyede inmedi.", "not downloaded in 30 seconds."));
     } catch (e) {
-      $("#sky-status").textContent = L("Yıldız kataloğu yüklenemedi: ", "The star catalogue could not be loaded: ") + e.message;
+      bootFail(L("Yıldız kataloğu yüklenemedi: ", "The star catalogue could not be loaded: ") + e.message);
       return;
     }
     initSearch();
     await LichData.detect();
 
+    bootStatus("aladin");
     const ready = await new Promise((res) => {
       if (window.A) return res(true);
+      if (window.LICH_ALADIN_ERRORS) return res(false);   // iki kaynak da denenip bitti
       window.addEventListener("aladin-ready", () => res(true), { once: true });
-      setTimeout(() => res(!!window.A), 20000);
+      window.addEventListener("aladin-failed", () => res(false), { once: true });
+      setTimeout(() => res(!!window.A), 30000);
     });
     if (!ready) {
-      $("#sky-status").textContent = L("Aladin Lite yüklenemedi (internet bağlantısını kontrol et).", "Aladin Lite could not be loaded (check your internet connection).");
+      const why = (window.LICH_ALADIN_ERRORS || []).join("; ");
+      bootFail(L("Aladin Lite yüklenemedi (internet bağlantısını kontrol et).", "Aladin Lite could not be loaded (check your internet connection).") + (why ? ` [${why}]` : ""));
       return;
     }
+    bootStatus("sky");
     try {
       await initSky();
     } catch (e) {
-      $("#sky-status").textContent = L("Gökyüzü başlatılamadı: ", "The sky could not be started: ") + e;
+      bootFail(L("Gökyüzü başlatılamadı: ", "The sky could not be started: ") + bootErrorText(e));
       return;
     }
+    booted = true;
+    if (sky) updateStatus(sky.view());
     $("#toggle-stars").onchange = (e) => (e.target.checked ? starCat.show() : starCat.hide());
     $("#toggle-lines").onchange = (e) => sky.setLines(e.target.checked);
     $("#toggle-deep").onchange = (e) => { LichDeep.setOn(e.target.checked); sky.redraw(); };
