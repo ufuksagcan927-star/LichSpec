@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LichSpec Gökyüzü</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><img src="assets/logo.svg" alt="" width="28" height="28"><span>LichSpec</span><small data-i18n="brand.sub">Gökyüzü</small></a>
+    <form id="search" class="search" autocomplete="off">
+      <input id="search-input" type="search" placeholder="Ara: Kutup Yıldızı, Andromeda, M42, Yengeç Pulsarı, kara delik, Avcı" aria-label="Yıldız, takımyıldız, galaksi, bulutsu ya da kara delik ara" data-i18n-attr="placeholder:search.ph;aria-label:search.aria" role="combobox" aria-controls="search-results" aria-autocomplete="list">
+      <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+    </form>
+    <div class="top-actions">
+      <button id="btn-layers" class="btn layers-btn" type="button" aria-expanded="false" aria-controls="layers" aria-label="Katmanlar" title="Katmanlar: ufuk, yer, takımyıldızlar, yıldızlar, derin gök, dil" data-i18n-attr="aria-label:layers.aria;title:layers.title">
+        <svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3 2 8.5l10 5.5 10-5.5z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg>
+      </button>
+      <div id="layers" class="layers">
+        <label class="toggle"><input id="toggle-horizon" type="checkbox" checked> <span data-i18n="horizon">Ufuk</span></label>
+        <label class="toggle ground" title="Yer ne kadar örtsün: solda saydam (ufkun altındaki gökyüzü görünür), sağda opak" data-i18n-attr="title:ground.title"><span data-i18n="ground">Yer</span> <input id="ground-alpha" type="range" min="0" max="100" step="5" value="30" aria-label="Yerin örtücülüğü, yüzde" data-i18n-attr="aria-label:ground.aria"></label>
+        <label class="toggle"><input id="toggle-lines" type="checkbox" checked> <span data-i18n="lines">Takımyıldızlar</span></label>
+        <label class="toggle"><input id="toggle-stars" type="checkbox" checked> <span data-i18n="stars">Yıldızlar</span></label>
+        <label class="toggle" title="Galaksiler, bulutsular, yıldız kümeleri, pulsarlar ve kara delikler" data-i18n-attr="title:deep.title"><input id="toggle-deep" type="checkbox" checked> <span data-i18n="deep">Derin gök</span></label>
+        <button id="btn-lang" class="lang-btn" type="button"></button>
+      </div>
+      <button id="btn-upload" class="btn primary" type="button" aria-label="Fotoğraf yükle" data-i18n-attr="aria-label:upload">
+        <svg class="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 8h3.5l2-3h6l2 3h3.5v11h-17z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+        <span class="btn-text" data-i18n="upload">Fotoğraf yükle</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="sky-wrap">
+      <div id="aladin"></div>
+      <div class="place-chip" title="Gökyüzü bu yerden ve bu saatte görüldüğü gibi çiziliyor" data-i18n-attr="title:place.title">
+        <span id="place-name">…</span> · <span id="place-time"></span>
+        <button id="btn-locate" type="button" data-i18n="locate">Konumum</button>
+      </div>
+      <div id="sky-status" class="sky-status" data-i18n="status.loading">Gökyüzü yükleniyor…</div>
+      <div id="gaia-status" class="gaia-status hint"></div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:#9bb0ff"></i>O–B</span>
+        <span><i style="background:#cad7ff"></i>A</span>
+        <span><i style="background:#f8f7ff"></i>F</span>
+        <span><i style="background:#fff4ea"></i>G</span>
+        <span><i style="background:#ffd2a1"></i>K</span>
+        <span><i style="background:#ffad60"></i>M</span>
+      </div>
+    </section>
+
+    <aside id="panel" class="panel">
+      <div id="panel-body">
+        <div class="intro">
+          <h1 data-i18n="intro.title">Gökyüzüne dokun</h1>
+          <p data-i18n="intro.p1">Haritadaki bir yıldıza tıkla. LichSpec o yıldızı tanır, ölçülmüş verilerini getirir ve Draugr ne gördüğünü anlatır.</p>
+          <p class="muted" data-i18n-html="intro.p2">Gökyüzünü bulunduğun yerden, şu an göründüğü gibi görüyorsun: aşağısı yer, ufukta yönler (K, D, G, B). Sürükleyerek etrafına bakabilir, fare tekerleğiyle ya da iki parmakla yakınlaşabilirsin. Yer yarı saydam: ufkun altında kalan gökyüzü de görünür, ne kadar örteceğini üstteki <b>Yer</b> ayarıyla seçebilirsin (telefonda <b>Katmanlar</b> menüsünde).</p>
+          <p class="muted" data-i18n-html="intro.p3">Gece çektiğin bir fotoğrafı <b>Fotoğraf yükle</b> düğmesiyle (telefonda kamera simgesi) bırakırsan Phobetor içindeki yıldızları bulur, hangi yıldızlar ve takımyıldızlar olduğunu fotoğrafın üstüne yazar.</p>
+          <p class="muted" data-i18n-html="intro.p4">Haritada <b id="star-count">…</b> yıldız modellenmiş durumda, Gaia DR3 parametreleriyle: Hipparcos'un V&nbsp;&lt;&nbsp;7 bütün yıldızları, adı olan sönükler (Proxima Centauri, Barnard Yıldızı…) ve Hipparcos'ta olmayan ünlüler (Wolf 359, TRAPPIST-1, UY Scuti…). Hepsi adıyla, Türkçe adıyla ya da “Alfa Erboğa” gibi Bayer adıyla aranabilir; yazım hatası sorun değil. Yakınlaştıkça Gaia DR3'ün kaydettiği 1,8 milyar yıldız alan alan yüklenir; her birine tıklayınca kartı ölçülmüş verilerinden otomatik oluşur.</p>
+          <div class="quick">
+            <button data-goto="Sirius">Sirius</button>
+            <button data-goto="Betelgeuse">Betelgeuse</button>
+            <button data-goto="Vega">Vega</button>
+            <button data-goto="Polaris">Polaris</button>
+            <button data-goto="Antares">Antares</button>
+            <button data-goto="Rigel">Rigel</button>
+          </div>
+          <p class="muted" data-i18n-html="intro.p5">Gökyüzünde <b id="deep-count">…</b> derin gök cismi de işaretli: OpenNGC'nin bütün NGC ve IC cisimleri (galaksiler, bulutsular, yıldız kümeleri), Samanyolu'nun süpernova kalıntıları, karanlık bulutsuları ve HII bölgeleri, ATNF kataloğundaki bütün pulsarlar, magnetarlar ve bilinen kara delikler. Uzaktan bakınca en bilinenleri görünür, yakınlaştıkça sönükleri de belirir. Simgeye tıklayınca uzaklığı, boyu, yaşı ya da kütlesi gibi ölçülmüş verileri kaynaklarıyla açılır; “Andromeda”, “M42”, “kara delik” ya da “Yengeç Pulsarı” diye de aranabilir.</p>
+          <ul class="deep-legend" aria-label="Derin gök simgeleri" data-i18n-attr="aria-label:legend.aria">
+            <li><canvas data-g="gal" width="40" height="40"></canvas><span data-i18n="g.gal">galaksi</span></li>
+            <li><canvas data-g="neb" width="40" height="40"></canvas><span data-i18n="g.neb">salma bulutsusu</span></li>
+            <li><canvas data-g="ocl" width="40" height="40"></canvas><span data-i18n="g.ocl">açık küme</span></li>
+            <li><canvas data-g="rfn" width="40" height="40"></canvas><span data-i18n="g.rfn">yansıma bulutsusu</span></li>
+            <li><canvas data-g="gcl" width="40" height="40"></canvas><span data-i18n="g.gcl">küresel küme</span></li>
+            <li><canvas data-g="drk" width="40" height="40"></canvas><span data-i18n="g.drk">karanlık bulutsu</span></li>
+            <li><canvas data-g="pn" width="40" height="40"></canvas><span data-i18n="g.pn">gezegenimsi bulutsu</span></li>
+            <li><canvas data-g="snr" width="40" height="40"></canvas><span data-i18n="g.snr">süpernova kalıntısı</span></li>
+            <li><canvas data-g="psr" width="40" height="40"></canvas><span data-i18n="g.psr">pulsar</span></li>
+            <li><canvas data-g="mag" width="40" height="40"></canvas><span data-i18n="g.mag">magnetar</span></li>
+            <li><canvas data-g="bh" width="40" height="40"></canvas><span data-i18n="g.bh">kara delik</span></li>
+            <li><canvas data-g="smbh" width="40" height="40"></canvas><span data-i18n="g.smbh">süper kütleli kara delik</span></li>
+          </ul>
+          <div class="quick">
+            <button data-deep-goto="NGC0224" data-i18n="q.m31">Andromeda Galaksisi</button>
+            <button data-deep-goto="NGC1976" data-i18n="q.m42">Orion Bulutsusu</button>
+            <button data-deep-goto="Mel022" data-i18n="q.m45">Ülker</button>
+            <button data-deep-goto="NGC1952" data-i18n="q.m1">Yengeç Bulutsusu</button>
+            <button data-deep-goto="Sgr A*" data-i18n="q.sgra">Yay A*</button>
+            <button data-deep-goto="Cyg X-1" data-i18n="q.cygx1">Kuğu X-1</button>
+          </div>
+        </div>
+      </div>
+      <footer class="credits">
+        <span id="aladin-logo-slot" class="logo-slot"></span>
+        <span data-i18n-html="credits">Veri: <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">ESA/Gaia/DPAC</a> (Gaia DR3, CC BY-SA 3.0 IGO),
+        ESA Hipparcos. Gökyüzü ve katalog erişimi: <a href="https://aladin.cds.unistra.fr/AladinLite/" target="_blank" rel="noopener">Aladin Lite</a>
+        ve VizieR (CDS, Strasbourg); görüntüler A. Mellinger ve DSS2 (STScI/NASA).
+        Yıldız adları, takımyıldız çizgileri ve adları: d3-celestial (BSD-3), çizgiler IAU ve Sky &amp; Telescope haritalarından.
+        Derin gök: <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">OpenNGC</a> (M. Verga, CC BY-SA 4.0),
+        <a href="https://www.atnf.csiro.au/research/pulsar/psrcat/" target="_blank" rel="noopener">ATNF Pulsar Kataloğu</a>, McGill Magnetar Kataloğu,
+        BlackCAT, WATCHDOG, Green 2019 (süpernova kalıntıları), Sharpless 1959, Barnard 1927; uzaklık, yaş ve kütleler Hunt &amp; Reffert 2023,
+        Cantat-Gaudin vd. 2020, Baumgardt &amp; Hilker 2018, Harris 2010, González-Santamaría vd. 2021, Karachentsev vd. 2013 ve
+        Cosmicflows-4'ten (VizieR); her kartta kendi kaynakları yazar.</span>
+      </footer>
+    </aside>
+  </main>
+
+  <dialog id="upload-dialog" class="upload">
+    <form method="dialog" class="upload-head">
+      <h2 data-i18n="upload.title">Fotoğraftan yıldız bul</h2>
+      <button class="icon" aria-label="Kapat" data-i18n-attr="aria-label:close">✕</button>
+    </form>
+    <label id="drop" class="drop">
+      <input id="file" type="file" accept=".fits,.fit,.fts,.gz,image/jpeg,image/png,image/webp,image/heic,image/heif">
+      <strong data-i18n="drop.title">Gece fotoğrafını buraya bırak ya da seç</strong>
+      <span id="drop-hint" data-i18n="drop.hint">Telefonla ya da fotoğraf makinesiyle çekilmiş JPG/PNG: Phobetor yıldızları bulur, LichSpec deseni gökyüzüyle eşleştirip yıldızların ve takımyıldızların adını yazar. WCS başlıklı FITS de olur. Her şey tarayıcında çalışır, fotoğraf hiçbir yere gönderilmez.</span>
+    </label>
+    <div id="upload-status" class="upload-status" hidden></div>
+    <div id="solve-result" hidden>
+      <div class="solve-meta" id="solve-meta"></div>
+      <div class="solve-grid">
+        <div class="photo-wrap">
+          <img id="photo" alt="Yüklenen görüntü" data-i18n-attr="alt:photo.alt">
+          <svg id="photo-marks"></svg>
+        </div>
+        <ol id="solve-list" class="solve-list"></ol>
+      </div>
+      <div class="solve-actions">
+        <button id="btn-show-on-sky" class="btn primary" type="button" data-i18n="show.on.sky">Gökyüzünde göster</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="archive-dialog" class="upload">
+    <form method="dialog" class="upload-head">
+      <h2 id="archive-title">Arşiv görüntüsünde tara</h2>
+      <button class="icon" aria-label="Kapat" data-i18n-attr="aria-label:close">✕</button>
+    </form>
+    <div id="archive-status" class="upload-status" hidden></div>
+    <div id="archive-result" hidden>
+      <div class="solve-meta" id="archive-meta"></div>
+      <div class="solve-grid">
+        <div class="photo-wrap">
+          <img id="archive-img" alt="">
+          <svg id="archive-marks"></svg>
+        </div>
+        <ol id="archive-list" class="solve-list"></ol>
+      </div>
+      <p id="archive-note" class="muted archive-note"></p>
+    </div>
+  </dialog>
+
+  <script type="module">
+    // Aladin Lite önce jsDelivr'den; 12 saniyede gelmezse ya da hata verirse unpkg'den yüklenir.
+    const SOURCES = [
+      "https://cdn.jsdelivr.net/npm/aladin-lite@3.9.4/dist/aladin.js",
+      "https://unpkg.com/aladin-lite@3.9.4/dist/aladin.js",
+    ];
+    const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("zaman aşımı")), ms))]);
+    const tried = [];
+    for (const src of SOURCES) {
+      try {
+        window.A = (await within(import(src), 12000)).default;
+        break;
+      } catch (e) {
+        tried.push(`${new URL(src).host}: ${e.message || e}`);
+      }
+    }
+    window.LICH_ALADIN_ERRORS = tried;
+    window.dispatchEvent(new Event(window.A ? "aladin-ready" : "aladin-failed"));
+  </script>
+  <script src="js/i18n.js"></script>
+  <script src="js/draugr.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/deepsky.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/fits.js"></script>
+  <script src="js/solve.js"></script>
+  <script src="js/phobetor.js"></script>
+  <script src="js/arsiv.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
