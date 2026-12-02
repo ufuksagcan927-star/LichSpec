@@ -1,0 +1,54 @@
+{
+ "in_ch": 2,
+ "base": 48,
+ "depth": 4,
+ "bands": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   1
+  ]
+ ],
+ "noise": null,
+ "stretch": 3.0,
+ "classes": [
+  "yildiz"
+ ],
+ "thresholds": {
+  "yildiz": 0.4533
+ },
+ "threshold": 0.4533,
+ "props": [],
+ "step": 28000,
+ "val": {
+  "esik": {
+   "yildiz": 0.4533
+  },
+  "sinif": {
+   "yildiz": {
+    "sayi": 9438779,
+    "dogru": 8340914,
+    "yanlis": 300377,
+    "kesinlik": 0.9652,
+    "duyarlilik": 0.8837,
+    "f1": 0.9227,
+    "bulundu_sinif_farketmez": 0.8837
+   }
+  },
+  "karisiklik": {
+   "yildiz": {
+    "yildiz": 8340914
+   },
+   "bulunamadi": {
+    "yildiz": 1097865
+   }
+  },
+  "sahte_tespit": 300377,
+  "yok_sayilan_kaynak_ustunde": 1092858,
+  "f1_ort": 0.9227
+ },
+ "note": "PHAST (Hubble ACS/WFC, Andromeda guney diski), 'veri seti v2/phobetor_phast' duzeni (inspect_data.py ile dogrulandi). Karo = tek HDU'da (2,1024,1024) kup [F475W, F814W], e-/s; bolum tiles.csv 'bolum' sutununda; etiket labels/<ad>.parquet (PHAST DOLPHOT katalogu). x, y 0 tabanli piksel (x = sutun, y = satir). Yildiz = ekibin iyi yildiz karari (opt_gst) ve F814W S/N >= 5 (ilk Phobetor PHAST modeliyle ayni tanim). Geri kalan katalog kaynaklari (opt_gst = False: kirinim cizgisi, doymus kenar, galaksi, guvenilmez olcum; ya da S/N < 5) yok sayilir."
+}

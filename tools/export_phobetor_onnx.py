@@ -4,11 +4,16 @@ Convert a trained Phobetor checkpoint (en_iyi.pt) to ONNX so it can run in the b
 (onnxruntime-web). PyTorch is not needed: the checkpoint zip is read with pickle and the
 network in phobetor/model/net.py is rebuilt node by node.
 
-    python tools/export_phobetor_onnx.py en_iyi.pt web/models/phobetor_euclid.onnx [--check]
+    python tools/export_phobetor_onnx.py en_iyi.pt web/models/phobetor_euclid.onnx [--check] [--val dogrulama.json]
+
+Multi-class models (one heat channel per class: star, galaxy, nebula ...) and models with a property head
+(size, axis ratio, redshift ...) are exported too. --val takes the class thresholds from the full validation
+run (dogrulama.json next to en_iyi.pt) instead of the ones stored in the checkpoint.
 
 Network (net.py, PhobetorNet): U-Net, depth 4, each Block = 2 x (3x3 conv, GroupNorm(min(8,c)), SiLU)
 plus a 1x1 skip when channels change; max-pool down, bilinear (align_corners=False) up, concat
-[upsampled, skip]. Outputs: heat = sigmoid(logit) (1,1,H,W) and offset = sigmoid(o) - 0.5 (1,2,H,W).
+[upsampled, skip]. Outputs: heat = sigmoid(logit) (1,K,H,W), offset = sigmoid(o) - 0.5 (1,2,H,W) and, when the
+model has a property head, props (1,P,H,W): raw values, standardised; the metadata says how to undo that.
 H and W must be multiples of 16 (the page pads the image before inference).
 
 Weights are stored as float16 and cast back to float32 inside the graph, so the file is half the size
@@ -120,7 +125,7 @@ class Builder:
         return self.op("Add", [y, s])
 
 
-def build(ck):
+def build(ck, val=None):
     sd, cfg = ck["model"], ck["cfg"]
     base, cin = int(cfg["base_channels"]), int(ck["in_ch"])
     ch = [base * 2 ** i for i in range(DEPTH + 1)]
@@ -131,26 +136,53 @@ def build(ck):
         p = b.op("MaxPool", [skips[-1]], kernel_shape=[2, 2], strides=[2, 2])
         skips.append(b.block(p, f"down.{i}", ch[i], ch[i + 1]))
     y = skips.pop()
+    y1 = None
     scales = b.const(np.array([1, 1, 2, 2], np.float32), "scales")
     for j, i in enumerate(reversed(range(DEPTH))):
         s = skips.pop()
         up = b.op("Resize", [y, "", scales], mode="linear", coordinate_transformation_mode="half_pixel")
         y = b.block(b.op("Concat", [up, s], axis=1), f"up.{j}", ch[i + 1] + ch[i], ch[i])
+        if j == DEPTH - 2:
+            y1 = y
+    K = int(sd["head_heat.2.weight"].shape[0])
+    has_props = "head_props.0.weight" in sd
     h = b.conv(b.silu(b.conv(y, "head_heat.0", 3, bias=True)), "head_heat.2", 1, bias=True)
     b.nodes.append(helper.make_node("Sigmoid", [h], ["heat"]))
     o = b.conv(b.silu(b.conv(y, "head_off.0", 3, bias=True)), "head_off.2", 1, bias=True)
     b.nodes.append(helper.make_node("Sub", [b.op("Sigmoid", [o]), b.const(np.array(0.5, np.float32), "half")], ["offset"]))
+    outputs = [helper.make_tensor_value_info("heat", TensorProto.FLOAT, [1, K, "H", "W"]),
+               helper.make_tensor_value_info("offset", TensorProto.FLOAT, [1, 2, "H", "W"])]
+    P = 0
+    if has_props:
+        # property head: full-resolution features + the next-coarser decoder level upsampled x2
+        P = int(sd["head_props.4.weight"].shape[0])
+        up1 = b.op("Resize", [y1, "", scales], mode="linear", coordinate_transformation_mode="half_pixel")
+        z = b.op("Concat", [y, up1], axis=1)
+        z = b.silu(b.conv(z, "head_props.0", 3, bias=True))
+        z = b.silu(b.conv(z, "head_props.2", 3, bias=True))
+        pr = b.conv(z, "head_props.4", 1, bias=True)
+        b.nodes.append(helper.make_node("Identity", [pr], ["props"]))
+        outputs.append(helper.make_tensor_value_info("props", TensorProto.FLOAT, [1, P, "H", "W"]))
     graph = helper.make_graph(
         b.nodes, "phobetor",
         [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, cin, "H", "W"])],
-        [helper.make_tensor_value_info("heat", TensorProto.FLOAT, [1, 1, "H", "W"]),
-         helper.make_tensor_value_info("offset", TensorProto.FLOAT, [1, 2, "H", "W"])],
-        b.inits)
+        outputs, b.inits)
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], producer_name="lichspec")
     model.ir_version = 8
-    meta = {"in_ch": cin, "base": base, "depth": DEPTH, "bands": cfg.get("bands"), "stretch": cfg.get("stretch", 3.0),
-            "threshold": float(ck.get("val", {}).get("esik", 0.5)), "step": int(ck.get("step", 0)),
-            "val": ck.get("val"), "note": cfg.get("_aciklama", "")}
+    names = [c["ad"] for c in cfg.get("classes", [])] or ["yildiz"]
+    esik = (val or ck.get("val") or {}).get("esik", 0.5)
+    if not isinstance(esik, dict):  # older single-class checkpoint
+        esik = {names[0]: esik}
+    stats = cfg.get("prop_stats", [])
+    props = [dict(ad=p["ad"], kind=p.get("kind", "reg"), tf=p.get("tf", "none"), scale=float(p.get("scale", 1.0)),
+                  classes=p.get("classes"), mean=float(stats[j]["mean"]) if j < len(stats) else 0.0,
+                  std=float(stats[j]["std"]) if j < len(stats) else 1.0)
+             for j, p in enumerate(cfg.get("props", []))] if P else []
+    meta = {"in_ch": cin, "base": base, "depth": DEPTH, "bands": cfg.get("bands"), "noise": cfg.get("noise"),
+            "stretch": cfg.get("stretch", 3.0), "classes": names,
+            "thresholds": {n: float(esik.get(n, 0.5)) for n in names},
+            "threshold": float(min(esik.get(n, 0.5) for n in names)), "props": props,
+            "step": int(ck.get("step", 0)), "val": (val or ck.get("val")), "note": cfg.get("_aciklama", "")}
     helper.set_model_props(model, {"lichspec": json.dumps(meta, ensure_ascii=False)})
     onnx.checker.check_model(model)
     return model, meta
@@ -202,19 +234,34 @@ def np_forward(sd, x):
     for i in range(DEPTH):
         skips.append(block(pool(skips[-1]), f"down.{i}"))
     y = skips.pop()
+    y1 = None
     for j in range(DEPTH):
         s = skips.pop()
         y = block(np.concatenate([up2(y), s], 0), f"up.{j}")
+        if j == DEPTH - 2:
+            y1 = y
     h = conv(silu(conv(y, sd["head_heat.0.weight"], sd["head_heat.0.bias"])), sd["head_heat.2.weight"], sd["head_heat.2.bias"])
     o = conv(silu(conv(y, sd["head_off.0.weight"], sd["head_off.0.bias"])), sd["head_off.2.weight"], sd["head_off.2.bias"])
-    return 1 / (1 + np.exp(-h)), 1 / (1 + np.exp(-o)) - 0.5
+    out = [1 / (1 + np.exp(-h)), 1 / (1 + np.exp(-o)) - 0.5]
+    if "head_props.0.weight" in sd:
+        z = np.concatenate([y, up2(y1)], 0)
+        z = silu(conv(z, sd["head_props.0.weight"], sd["head_props.0.bias"]))
+        z = silu(conv(z, sd["head_props.2.weight"], sd["head_props.2.bias"]))
+        out.append(conv(z, sd["head_props.4.weight"], sd["head_props.4.bias"]))
+    return out
 
 
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     ck = load_checkpoint(src)
-    model, meta = build(ck)
+    val = None
+    if "--val" in sys.argv:
+        val = json.load(open(sys.argv[sys.argv.index("--val") + 1], encoding="utf-8")).get("ozet")
+    model, meta = build(ck, val)
     onnx.save(model, dst)
+    # the page reads the metadata (classes, thresholds, normalisation, properties) from a small sidecar file
+    with open(dst.rsplit(".", 1)[0] + ".json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
     import os
     print(f"{dst}: {os.path.getsize(dst) / 1e6:.1f} MB, {sum(v.size for v in ck['model'].values())} parameters")
     print(json.dumps(meta, ensure_ascii=False))
@@ -223,10 +270,11 @@ def main():
         rng = np.random.default_rng(1)
         x = rng.normal(0, 1, (1, int(ck["in_ch"]), 48, 64)).astype(np.float32)
         sess = ort.InferenceSession(dst, providers=["CPUExecutionProvider"])
-        heat, off = sess.run(None, {"x": x})
+        outs = sess.run(None, {"x": x})
         sd16 = {k: v.astype(np.float16).astype(np.float32) if v.ndim == 4 else v.astype(np.float32) for k, v in ck["model"].items()}
-        h_ref, o_ref = np_forward(sd16, x[0].astype(np.float64))
-        print("max |heat - ref| =", float(np.abs(heat[0] - h_ref).max()), " max |offset - ref| =", float(np.abs(off[0] - o_ref).max()))
+        refs = np_forward(sd16, x[0].astype(np.float64))
+        for nm, a, r in zip(["heat", "offset", "props"], outs, refs):
+            print(f"max |{nm} - ref| =", float(np.abs(a[0] - r).max()))
 
 
 if __name__ == "__main__":

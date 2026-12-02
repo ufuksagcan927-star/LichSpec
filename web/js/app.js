@@ -715,10 +715,106 @@
       <div class="section">
         <h3>${L("Kaynaklar", "Sources")}</h3>
         <ul class="sources">${LichDeep.sources(o).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-      </div>`;
+      </div>
+      ${o.kind === "dso" && window.LichArchive ? `<div class="deep-actions" hidden><button id="btn-archive" class="btn" type="button" title="${esc(L("DSS2 plak taramasını IRSA'dan indirir ve Phobetor geniş alan modelini tarayıcında çalıştırır", "Downloads the DSS2 plate scan from IRSA and runs the Phobetor wide-field model in your browser"))}">${L(`Çevresini arşiv görüntüsünde tara (${D.fmt(LichArchive.fieldFov(o), 0)}′)`, `Scan its field in the archive image (${D.fmt(LichArchive.fieldFov(o), 0)}′)`)}</button></div>` : ""}`;
     LichDeep.drawIcon($(".deep-icon", body), o);
+    const ab = $("#btn-archive", body);
+    if (ab) {
+      ab.onclick = () => openArchive(o);
+      LichArchive.available().then((ok) => { if (ok) ab.parentElement.hidden = false; });
+    }
     body.querySelectorAll("[data-deep]").forEach((a) => a.onclick = (e) => { e.preventDefault(); const h = LichDeep.byId(a.dataset.deep); if (h) showDeep(h); });
     revealCard(goto);
+  }
+
+  // -------------------------------------------------------------- arşiv görüntüsünde tarama
+  let archiveRun = 0;
+  async function openArchive(o) {
+    const dlg = $("#archive-dialog"), status = $("#archive-status"), result = $("#archive-result");
+    const run = ++archiveRun;
+    $("#archive-title").textContent = L(`${LichDeep.title(o)}: arşiv görüntüsünde tarama`, `${LichDeep.title(o)}: archive image scan`);
+    result.hidden = true;
+    status.hidden = false;
+    status.textContent = L("Hazırlanıyor…", "Preparing…");
+    dlg.dataset.state = "busy";
+    if (!dlg.open) dlg.showModal();
+    try {
+      const j = await LichArchive.analyze(o, (t) => { if (run === archiveRun) status.textContent = t; });
+      if (run !== archiveRun) return;
+      status.hidden = true;
+      renderArchive(o, j);
+      result.hidden = false;
+      dlg.dataset.state = "done";
+    } catch (e) {
+      if (run !== archiveRun) return;
+      dlg.dataset.state = "error";
+      console.error(e);
+      status.textContent = e.message || String(e);
+    }
+  }
+
+  function renderArchive(o, j) {
+    const n = j.n, yv = (y) => n - 1 - y;   // satır 0 güneyde, ekranda kuzey yukarı
+    const color = (cls) => `rgb(${LichDeep.COLOR[LichArchive.GROUP[cls]] || "255,255,255"})`;
+    const pct = (v) => L(`%${Math.round(v * 100)}`, `${Math.round(v * 100)}%`);
+    const mins = (v) => `${D.fmt(v, v < 10 ? 1 : 0)}′`;
+    const nm = j.det.filter((d) => d.match).length;
+    $("#archive-meta").innerHTML = [
+      `<span>${L("Alan", "Field")} <b>${mins(j.fov)}</b> · ${D.fmt(j.scale, 2)}″/px · ${n}×${n}</span>`,
+      `<span>${L("Bulunan", "Found")} <b>${j.det.length}</b> · ${L("katalogla eşleşen", "matched to the catalogue")} <b>${nm}</b></span>`,
+      `<span>${j.backend === "webgpu" ? "WebGPU" : "WebAssembly"} · ${D.fmt(j.ms / 1000, 1)} s</span>`,
+    ].join("");
+    const img = $("#archive-img");
+    img.src = j.image;
+    img.alt = L(`${LichDeep.title(o)} çevresinin DSS2 görüntüsü`, `DSS2 image around ${LichDeep.title(o)}`);
+    const svg = $("#archive-marks");
+    svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    const catMarks = j.cat.map((c) => {
+      const r = Math.max(5, c.rpx);
+      return `<circle cx="${c.x.toFixed(1)}" cy="${yv(c.y).toFixed(1)}" r="${r.toFixed(1)}"/>` +
+        `<text x="${(c.x + r * 0.75 + 3).toFixed(1)}" y="${(yv(c.y) + r * 0.75 + 12).toFixed(1)}">${esc(LichDeep.label(c.obj))}</text>`;
+    }).join("");
+    const detMarks = j.det.map((d, i) => {
+      const r = Math.max(8, d.boyut_px ? d.boyut_px / 2 : 8);
+      return `<circle data-i="${i}" cx="${d.x.toFixed(1)}" cy="${yv(d.y).toFixed(1)}" r="${r.toFixed(1)}" stroke="${color(d.cls)}"><title>${i + 1}. ${esc(LichArchive.CLASS_NAME[d.cls] || d.cls)}</title></circle>` +
+        `<text x="${(d.x - r * 0.7 - 4).toFixed(1)}" y="${(yv(d.y) - r * 0.7 - 2).toFixed(1)}" text-anchor="end">${i + 1}</text>`;
+    }).join("");
+    svg.innerHTML = `<g class="cat">${catMarks}</g><g class="arc">${detMarks}</g>`;
+
+    const items = j.det.map((d, i) => {
+      const cname = LichArchive.CLASS_NAME[d.cls] || d.cls;
+      const size = d.sizeArcmin ? ` · ${L("boyut", "size")} ≈ ${mins(d.sizeArcmin)}${d.ratio ? `, ${L("basıklık", "axis ratio")} ${D.fmt(d.ratio, 2)}` : ""}` : "";
+      let cat;
+      if (d.match) {
+        const mo = d.match.obj, ccls = LichArchive.CAT_CLASS[mo.t];
+        const kind = LichDeep.shortKind(mo);
+        cat = d.sameClass
+          ? L(`Katalogda: <a href="#" data-deep="${esc(mo.id)}">${esc(LichDeep.title(mo))}</a> (${esc(kind)}), türü de doğru`, `Catalogue: <a href="#" data-deep="${esc(mo.id)}">${esc(LichDeep.title(mo))}</a> (${esc(kind)}), type also right`)
+          : L(`Katalogda: <a href="#" data-deep="${esc(mo.id)}">${esc(LichDeep.title(mo))}</a>, katalog türü ${esc(ccls ? LichArchive.CLASS_NAME[ccls] : kind)}`, `Catalogue: <a href="#" data-deep="${esc(mo.id)}">${esc(LichDeep.title(mo))}</a>, catalogue type ${esc(ccls ? LichArchive.CLASS_NAME[ccls] : kind)}`);
+      } else cat = L("Katalogda karşılığı yok: aday ya da yanlış tespit", "No catalogue counterpart: a candidate or a false detection");
+      return `<li data-i="${i}"><span><b style="color:${color(d.cls)}">${i + 1}.</b> ${esc(cname)}</span><span class="muted">${pct(d.score)}</span><small>${cat}${size}</small></li>`;
+    });
+    const missed = j.missed.slice(0, 25).map((c) => `<a href="#" data-deep="${esc(c.obj.id)}">${esc(LichDeep.title(c.obj))}</a>`);
+    $("#archive-list").innerHTML =
+      `<li class="head">${L("Modelin bulduğu", "Found by the model")}</li>` +
+      (items.length ? items.join("") : `<li><small>${L("Model bu alanda eşiği geçen bir cisim bulmadı.", "The model found nothing above its thresholds in this field.")}</small></li>`) +
+      (missed.length ? `<li class="head">${L("Katalogda olup modelin bulamadığı", "In the catalogue but missed by the model")}</li><li><small>${missed.join(" · ")}${j.missed.length > 25 ? " …" : ""}</small></li>` : "");
+    const step = j.meta.step ? L(`eğitim adımı ${j.meta.step.toLocaleString(locale)}`, `training step ${j.meta.step.toLocaleString(locale)}`) : "";
+    $("#archive-note").innerHTML = L(
+      `Görüntü: DSS2 plak taramaları (IRSA Finder Chart; ${j.plates.map(esc).join("; ")}). Model: Phobetor geniş alan${step ? `, ${step}` : ""}, OpenNGC etiketleriyle eğitildi. Renkli halkalar modelin tespitleri, kesikli halkalar katalogdaki cisimler. Model sonuçları tahmindir, kataloğa yazılmaz.`,
+      `Image: DSS2 plate scans (IRSA Finder Chart; ${j.plates.map(esc).join("; ")}). Model: Phobetor wide-field${step ? `, ${step}` : ""}, trained on OpenNGC labels. Coloured rings are the model's detections, dashed rings are catalogue objects. Model results are estimates and are never written into the catalogue.`);
+    const list = $("#archive-list");
+    const activate = (i) => {
+      svg.querySelectorAll(".arc circle").forEach((c) => c.classList.toggle("active", c.dataset.i === String(i)));
+      list.querySelectorAll("li[data-i]").forEach((li) => li.classList.toggle("active", li.dataset.i === String(i)));
+    };
+    svg.querySelectorAll(".arc circle").forEach((c) => c.onclick = () => { activate(c.dataset.i); const li = list.querySelector(`li[data-i="${c.dataset.i}"]`); if (li) li.scrollIntoView({ block: "nearest" }); });
+    list.querySelectorAll("li[data-i]").forEach((li) => li.onclick = () => activate(li.dataset.i));
+    $("#archive-dialog").querySelectorAll("[data-deep]").forEach((a) => a.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const h = LichDeep.byId(a.dataset.deep);
+      if (h) { $("#archive-dialog").close(); showDeep(h); }
+    });
   }
 
   function showPoint(ra, dec) {
@@ -1028,13 +1124,37 @@
       if (ph.det.length >= 5) {
         const n = ph.det.length.toLocaleString(locale);
         say(L(`Phobetor ${n} yıldız buldu. Yıldız deseni gökyüzü kataloğuyla eşleştiriliyor…`, `Phobetor found ${n} stars. Matching the star pattern to the sky catalogue…`));
-        sol = await solveInWorker(ph.det, img.W, img.H, { focal35: exif.focal35 }, (a, b) =>
+        const progress = (a, b) =>
           say(L(`Phobetor ${n} yıldız buldu. Yıldız deseni kataloğla eşleştiriliyor… (olası görüş açılarının ${a}/${b} kadarı denendi)`,
-            `Phobetor found ${n} stars. Matching the star pattern to the catalogue… (${a}/${b} of the possible fields of view tried)`)));
+            `Phobetor found ${n} stars. Matching the star pattern to the catalogue… (${a}/${b} of the possible fields of view tried)`));
+        const base = { focal35: exif.focal35, focal35From: exif.focal35From };
+        const zenith = horizonPrior(exif);
+        // Çekim saati ve yeri biliniyorsa önce yalnızca o an ufkun üstündeki gökyüzünde ara (şehir
+        // fotoğraflarındaki birkaç yıldızla da çözülebilsin); bulunamazsa bütün gökyüzünde.
+        if (zenith) sol = await solveInWorker(ph.det, img.W, img.H, Object.assign({ zenith, timeLimitMs: 30000 }, base), progress);
+        if (!sol.ok) sol = await solveInWorker(ph.det, img.W, img.H, base, progress);
       }
       if (!sol.ok && LichData.mode === "server") { await solveOnServer(f); return; }
       status.hidden = true;
-      renderSolve(photoResult(f, img, ph, sol, exif));
+      const res = photoResult(f, img, ph, sol, exif);
+      // birkaç yıldızlı (şehir) fotoğraf: kullanıcı yıldızı kendisi gösterebilsin
+      res._pin = { f, img, ph, exif, zenith: horizonPrior(exif), pins: [], sel: null };
+      renderSolve(res);
+    }
+
+    /** Fotoğrafın çekildiği an başucunun gökyüzündeki yeri (ra = yerel yıldız zamanı, dec = enlem).
+     *  Saat EXIF'ten; UTC farkı yazılmamışsa ziyaretçinin saat dilimi varsayılır. Yer EXIF GPS'ten, yoksa
+     *  sitede seçili yer. Belirsizlik arttıkça ufuk payı (tolDeg) büyür. */
+    function horizonPrior(exif) {
+      const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(exif.date || "");
+      if (!m) return null;
+      const off = /^[+-]\d\d:\d\d$/.test(exif.offset || "") ? exif.offset : null;
+      const t = off ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${off}`)
+        : new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+      const place = exif.gps || (sky && sky.place);
+      if (!isFinite(t) || !place || !isFinite(place.lat) || !isFinite(place.lon)) return null;
+      const tolDeg = (exif.gps ? 5 : 15) + (off ? 0 : 15);
+      return { ra: LichSky.lst(new Date(t), place.lon), dec: place.lat, tolDeg };
     }
 
     const NOVA_UPLOAD = `<a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net/upload</a>`;
@@ -1085,7 +1205,7 @@
         // Worker açılamadı (ör. dosyadan açılan sayfa): ana iş parçacığında çöz
         const cat = new LichSolve.Catalog(STARS, 6.5);
         const r = LichSolve.solve(cat, plain, W, H, opts);
-        if (r.ok) { const c = r.cam; r.cam = { R: c.R, f: c.f, cx: c.cx, cy: c.cy, k1: c.k1, k2: c.k2, rpix: c.rpix }; r.pairs = r.pairs.map(([d, i, dx, dy]) => [d, cat.stars[i].hip, dx, dy]); }
+        if (r.ok) { const c = r.cam; r.cam = { R: c.R, f: c.f, cx: c.cx, cy: c.cy, k1: c.k1, k2: c.k2, rpix: c.rpix }; r.pairs = r.pairs.map(([d, , dx, dy], t) => [d, r.hips[t], dx, dy]); }
         resolve(r);
         return;
       }
@@ -1275,7 +1395,9 @@
     });
     svg.innerHTML = (deepMarks ? `<g class="deep">${deepMarks}</g>` : "") + marks;
 
-    if (photo && !solved) {
+    if (photo && !solved && j._pin && j._pin.ph.det.length) {
+      renderPinning(j, svg, list, k, fs);
+    } else if (photo && !solved) {
       const nova = `<a href="https://nova.astrometry.net/upload" target="_blank" rel="noopener">nova.astrometry.net</a>`;
       list.innerHTML = `
         <li><small>${L(`<b>Neden olabilir?</b> Fotoğrafta belirgin yıldız az olabilir (en az 8–10 iyi olur), görüntü kırpılmış,
@@ -1345,7 +1467,12 @@
         meta.push(L(`<span>Derin gök: <b>${deep.length}</b> cisim (${kt})</span>`, `<span>Deep sky: <b>${deep.length}</b> objects (${kt})</span>`));
       }
       const how = j.source === "fits-wcs" ? L("FITS başlığındaki WCS", "the WCS in the FITS header") : photo ? L("yıldız deseni eşleştirme (tarayıcında)", "star pattern matching (in your browser)") : "Astrometry.net";
-      meta.push(`<span>${L("Çözüm", "Solution")}: <b>${how}</b>${photo ? L(` · ortalama sapma ${D.fmt(j.solver.rms, 1)} piksel`, ` · mean error ${D.fmt(j.solver.rms, 1)} pixels`) : ""}</span>`);
+      if (j.approx) {
+        meta.push(`<span>${L("Çözüm", "Solution")}: <b>${j.approx.level
+          ? L("işaretlediğin yıldız ve telefonun dik tutulduğu varsayımı (yaklaşık)", "the star you marked, assuming the phone was held level (approximate)")
+          : L(`işaretlediğin ${j.approx.n} yıldız (yaklaşık)`, `the ${j.approx.n} stars you marked (approximate)`)}</b>
+          · ${j.approx.level ? `<a href="#" id="pin-more">${L("bir yıldız daha işaretle (daha doğru)", "mark one more star (more accurate)")}</a> · ` : ""}<a href="#" id="pin-again">${L("yeniden işaretle", "mark again")}</a></span>`);
+      } else meta.push(`<span>${L("Çözüm", "Solution")}: <b>${how}</b>${photo ? L(` · ortalama sapma ${D.fmt(j.solver.rms, 1)} piksel`, ` · mean error ${D.fmt(j.solver.rms, 1)} pixels`) : ""}</span>`);
     } else if (photo) {
       meta.push(`<span class="error">${j.solver.reason === "few_stars"
         ? L(`Deseni eşleştirmek için en az 5 yıldız gerekiyor; bu fotoğrafta ${j.phobetor.n} tane bulundu.`, `Matching the pattern needs at least 5 stars; ${j.phobetor.n} were found in this photo.`)
@@ -1353,8 +1480,92 @@
     }
     if (j.gaia_error) meta.push(`<span class="error">${esc(j.gaia_error)}</span>`);
     $("#solve-meta").innerHTML = meta.join("");
+    const again = $("#pin-again"), more = $("#pin-more");
+    const repin = (e) => {
+      e.preventDefault();
+      const p = j._pin;
+      if (e.currentTarget.id === "pin-again") p.pins = [];
+      p.sel = null;
+      const r = photoResult(p.f, p.img, p.ph, { ok: false, reason: "manual" }, p.exif);
+      r._pin = p;
+      renderSolve(r);
+    };
+    if (again) again.onclick = repin;
+    if (more) more.onclick = repin;
     $("#btn-show-on-sky").hidden = !solved;
     $("#solve-result").hidden = false;
+  }
+
+  /**
+   * Desen eşleşmediğinde (ışık kirliliğinde 1–5 yıldız): fotoğraftaki en parlak noktalar numaralanır,
+   * kullanıcı birine dokunup hangi yıldız olduğunu seçer. Çekim saati ve yeri biliniyorsa listede yalnızca
+   * o an ufkun üstündeki parlak yıldızlar vardır ve tek yıldız yeter (telefon dik tutulmuş sayılır);
+   * bilinmiyorsa iki yıldız gerekir. Kamera yönü LichSolve.pointing ile kurulur, sonuç yaklaşık diye yazılır.
+   */
+  function renderPinning(j, svg, list, k, fs) {
+    const P = j._pin, det = P.ph.det, W = j.width, H = j.height;
+    const cand = det.slice(0, 8);                             // en parlak 8 nokta (ışığa göre sıralı)
+    const pinned = new Map(P.pins.map((p) => [p.d, p.hip]));
+    const r = 11 * k;
+    svg.innerHTML += `<g class="pick">${cand.map((d, i) => {
+      const cls = pinned.has(i) ? "pinned" : P.sel === i ? "active" : "";
+      const lab = pinned.has(i) ? D.title(byHip.get(pinned.get(i))) : String(i + 1);
+      return `<circle data-p="${i}" class="${cls}" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${r.toFixed(1)}"></circle>`
+        + `<text x="${(d.x + r + 3).toFixed(1)}" y="${(d.y + fs * 0.35).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(lab)}</text>`;
+    }).join("")}</g>`;
+    const z = P.zenith;
+    const lst = z ? z.ra : null, lat = z ? z.dec : null;
+    const needTwo = !z;
+    let html = `<li class="head">${L("Yıldızı sen göster", "Point out a star yourself")}</li>
+      <li><small>${L(
+        `Şehir ışığında fotoğrafta birkaç yıldız kalınca desen eşleştirilemez. Fotoğraftaki numaralı noktalardan tanıdığın birine dokun, sonra hangi yıldız olduğunu seç${needTwo ? "; çekim saati ve yeri dosyada olmadığı için <b>iki yıldız</b> gerekiyor" : ""}. Parlak bir nokta gezegen (Jüpiter, Venüs…) ya da uydu da olabilir: listede yoksa başka bir nokta seç.`,
+        `With city lights only a few stars are left and the pattern cannot be matched. Tap a numbered point you recognise in the photo, then choose which star it is${needTwo ? "; the time and place are not in the file, so <b>two stars</b> are needed" : ""}. A bright point may also be a planet (Jupiter, Venus…) or a satellite: if it is not listed, pick another point.`)}</small></li>`;
+    if (P.sel !== null) {
+      // aday yıldızlar: adı olan parlak yıldızlar; saat ve yer biliniyorsa ufkun üstündekiler
+      const stars = STARS.filter((s) => s.name && s.v != null && s.v <= 2.6 && ![...pinned.values()].includes(s.hip))
+        .map((s) => ({ s, h: z ? LichSky.eq2hor(s.ra, s.dec, lst, lat) : null }))
+        .filter((o) => !o.h || o.h.alt > 3)
+        .sort((a, b) => a.s.v - b.s.v).slice(0, 30);
+      html += `<li class="head">${L(`${P.sel + 1} numaralı nokta hangi yıldız?`, `Which star is point ${P.sel + 1}?`)}</li>` + stars.map(({ s, h }) =>
+        `<li data-hip="${s.hip}"><span>${esc(D.title(s))}</span><span class="muted">V ${D.fmt(s.v, 1)}</span>${h ? `<small>${L(`çekim anında ${LichSky.dirName(h.az)} yönünde, ufkun ${D.fmt(h.alt, 0)}° üstünde`, `at the time: ${LichSky.dirName(h.az)}, ${D.fmt(h.alt, 0)}° above the horizon`)}</small>` : ""}</li>`).join("");
+    }
+    list.innerHTML = html;
+    const rerender = () => {
+      const r2 = photoResult(P.f, P.img, P.ph, { ok: false, reason: "manual" }, P.exif);
+      r2._pin = P;
+      renderSolve(r2);
+    };
+    svg.querySelectorAll("circle[data-p]").forEach((c) => c.onclick = () => { P.sel = +c.dataset.p; rerender(); });
+    list.querySelectorAll("li[data-hip]").forEach((li) => li.onclick = () => {
+      P.pins = P.pins.filter((p) => p.d !== P.sel).concat([{ d: P.sel, hip: +li.dataset.hip }]);
+      P.sel = null;
+      if (!solvePinned(P, W, H)) rerender();
+    });
+  }
+
+  /** İşaretlenen yıldızlardan kamera yönünü kur ve sonucu çöz olmuş gibi göster; yetmiyorsa false. */
+  function solvePinned(P, W, H) {
+    const det = P.ph.det;
+    const pins = P.pins.map((p) => ({ x: det[p.d].x, y: det[p.d].y, ra: byHip.get(p.hip).ra, dec: byHip.get(p.hip).dec }));
+    if (pins.length < (P.zenith ? 1 : 2)) return false;
+    const diag = Math.hypot(W, H);
+    let f = P.exif.focal35 ? (P.exif.focal35 * diag) / 43.27 : null;
+    if (!f && pins.length < 2) f = Math.max(W, H) / 2 / Math.tan(33.5 * Math.PI / 180);   // telefon ana kamerası
+    const r = LichSolve.pointing(pins.slice(-2), W, H, pins.length >= 2 ? (P.exif.focal35From === "exif" ? f : null) : f, P.zenith);
+    if (!r) {
+      P.pins = P.pins.slice(-1);
+      return false;
+    }
+    const hfov = 2 * Math.atan(W / 2 / r.f) * 180 / Math.PI, vfov = 2 * Math.atan(H / 2 / r.f) * 180 / Math.PI;
+    const sol = {
+      ok: true, cam: { R: r.R, f: r.f, cx: (W - 1) / 2, cy: (H - 1) / 2, k1: 0, k2: 0 }, det,
+      pairs: P.pins.map((p) => [p.d, p.hip, 0, 0]), hfov, vfov, rms: NaN, ms: 0,
+    };
+    const j = photoResult(P.f, P.img, P.ph, sol, P.exif);
+    j._pin = P;
+    j.approx = { level: r.assumedLevel, n: P.pins.length };
+    renderSolve(j);
+    return true;
   }
 
   function showSolveOnSky(j, setView = true) {

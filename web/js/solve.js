@@ -158,6 +158,17 @@
     return best;
   };
 
+  /** Başucu (ra, dec) verilen gözlemci için ufkun tol derece altına kadar görünen yıldızlardan yeni bir
+   *  katalog (önbellekli). Ufkun altındaki yarım küre aramaya hiç girmez. */
+  Catalog.prototype.aboveHorizon = function (ra, dec, tol) {
+    const key = [ra.toFixed(1), dec.toFixed(1), tol.toFixed(0)].join("|");
+    if (this.horizonCache && this.horizonCache.key === key) return this.horizonCache.cat;
+    const z = radec2v(ra, dec), lim = Math.sin(-tol * D2R);
+    const sub = new Catalog(this.stars.filter((s, i) => dot(this.u[i], z) >= lim), Infinity);
+    this.horizonCache = { key, cat: sub };
+    return sub;
+  };
+
   Catalog.prototype.countBrighter = function (m) {
     let lo = 0, hi = this.n;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (this.mag[mid] <= m) lo = mid + 1; else hi = mid; }
@@ -306,13 +317,24 @@
       }
       if (best >= 0) { used[best] = 1; out.push([best, i, det[best].x - x, det[best].y - y]); }
     }
-    return { pairs: out, nCat: proj.length };
+    // Işık kirliliğinde görüntüde yalnızca en parlak yıldızlar kalır: o zaman anlamlılık, görüntüdeki en
+    // parlak nBright katalog yıldızı (tespit sayısının iki katı) için de hesaplanır. Yıldızlar parlaktan
+    // sönüğe eşlendiği için bu alt kümenin eşleşmeleri baştaki eşleşmelerdir.
+    const nBright = Math.min(proj.length, Math.max(10, 2 * n));
+    const bright = new Set(proj.slice(0, nBright).map((p) => p[0]));
+    const mBright = out.filter((q) => bright.has(q[1])).length;
+    return { pairs: out, nCat: proj.length, nBright, mBright };
   }
 
-  /** Rastlantıyla bu kadar eşleşme çıkma olasılığının log10'u. */
-  function significance(ctx, m, nCat, radius, nDet) {
-    const p = Math.min(0.5, (nCat * Math.PI * radius * radius) / (ctx.W * ctx.H));
-    return logBinomTail(Math.min(nDet, ctx.det.length), m, p);
+  /**
+   * Rastlantıyla bu kadar eşleşme çıkma olasılığının log10'u: bütün katalog yıldızlarıyla ya da yalnızca
+   * en parlaklarıyla, hangisi daha anlamlıysa (iki sınamadan küçüğünü almak olasılığı en çok iki katına çıkarır).
+   */
+  function significance(ctx, m, radius, nDet) {
+    const n = Math.min(nDet, ctx.det.length), a = Math.PI * radius * radius / (ctx.W * ctx.H);
+    const all = logBinomTail(n, m.pairs.length, Math.min(0.5, m.nCat * a));
+    const top = m.nBright ? logBinomTail(n, m.mBright, Math.min(0.5, m.nBright * a)) : 0;
+    return Math.min(all, top) + Math.log10(2);
   }
 
   /** Eşleşmelere Gauss-Newton ile kamera uydur. free: hangi parametreler serbest. */
@@ -411,7 +433,9 @@
     const cx = (W - 1) / 2, cy = (H - 1) / 2;
     const omega = solidAngle(W, H, f);
     // görüntüye düşmesi beklenen katalog yıldızı sayısı ~ hedef olacak şekilde parlaklık sınırı
-    const target = Math.max(18, 3 * N);
+    // Işık kirliliğinde fotoğrafta yalnızca birkaç parlak yıldız kalır: katalog da o kadar derin tutulur,
+    // yoksa görüntüde olmayan sönük katalog yıldızları aday çiftleri boğar.
+    const target = Math.max(12, Math.min(3 * N, Math.round(1.6 * det.length)));
     let k = Math.round((target * 4 * Math.PI) / omega);
     k = Math.max(60, Math.min(cat.n, k));
     const mlim = cat.mag[k - 1];
@@ -537,7 +561,7 @@
     const radius = Math.max(3, 0.012 * Math.hypot(W, H));
     const magV = Math.min(6.5, mlim + 1.5);
     const m = matchAll(ctx, cam, magV, radius, nDet);
-    const logp = significance(ctx, m.pairs.length, m.nCat, radius, nDet);
+    const logp = significance(ctx, m, radius, nDet);
     if (m.pairs.length < 6 || logp > -9) return null;
     return { cam, logp, nMatch: m.pairs.length };
   }
@@ -569,7 +593,7 @@
       prevRms = result.rms;
     }
     const m = matchAll(ctx, cam, 6.5, radius, nDet);
-    const logp = significance(ctx, m.pairs.length, m.nCat, radius, nDet);
+    const logp = significance(ctx, m, radius, nDet);
     return { cam, pairs: m.pairs, radius, logp, rms: result ? result.rms : NaN };
   }
 
@@ -632,6 +656,9 @@
     const det = demoteChains(detections.slice().sort((a, b) => b.flux - a.flux), W, H);
     if (det.length < 5) return { ok: false, reason: "few_stars", nDet: det.length };
     const N = Math.min(opts.nTriangle || 12, det.length);
+    // Çekim yeri ve saati biliniyorsa (EXIF ya da ziyaretçinin konumu) yalnızca o an ufkun üstündeki
+    // gökyüzü aranır: aday üçgenler yarıya iner, ufkun altına düşen yanlış çözümler baştan elenir.
+    if (opts.zenith) catalog = catalog.aboveHorizon(opts.zenith.ra, opts.zenith.dec, opts.zenith.tolDeg || 5);
     const ctx = { cat: catalog, det, W, H, N };
     const budget = { left: () => limit - (Date.now() - t0) };
     const longSide = Math.max(W, H), diag = Math.hypot(W, H);
@@ -645,29 +672,92 @@
     grid.sort((a, b) => Math.abs(Math.log(a / fPrior)) - Math.abs(Math.log(b / fPrior)));
     let tried = 0;
     const stats = { tested: 0 };
-    // iki tur: önce en parlak 8 yıldızın üçgenleri (hızlı), bulunamazsa 14 yıldız
+    // iki tur: önce en parlak 8 yıldızın üçgenleri (hızlı), bulunamazsa 14 yıldız. EXIF'te odak varsa
+    // o odağın ±%15 çevresi iki turla birden önce denenir; az yıldızlı (şehir) fotoğraflarda bütün odak
+    // ızgarasını taramaya süre yetmiyor.
     const passes = N > 8 ? [8, Math.min(14, det.length)] : [N];
-    for (const n of passes) {
+    const near = opts.focal35 ? grid.filter((f) => Math.abs(Math.log(f / fPrior)) < 0.15) : [];
+    const plan = [];
+    for (const n of passes) for (const f of near) plan.push([n, f]);
+    for (const n of passes) for (const f of grid) if (!near.includes(f)) plan.push([n, f]);
+    for (const [n, f] of plan) {
       ctx.N = n;
-      for (const f of grid) {
-        if (budget.left() <= 0) break;
-        tried++;
-        if (opts.onProgress && tried % 4 === 1) opts.onProgress(tried, grid.length * passes.length);
-        const r = tryFocal(ctx, f, step / 2 + 0.012, budget, stats);
-        if (!r) continue;
-        const p = polish(ctx, r.cam);
-        if (p.pairs.length < 6 || p.logp > -9) continue;
-        const cam = p.cam;
-        const center = cam.pix2world((W - 1) / 2, (H - 1) / 2);
-        const hfov = 2 * Math.atan(W / 2 / cam.f) * R2D, vfov = 2 * Math.atan(H / 2 / cam.f) * R2D;
-        return {
-          ok: true, cam, center, hfov, vfov, pairs: p.pairs, rms: p.rms, logp: p.logp, radius: p.radius,
-          focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length, det,
-          pixscale: (3600 * R2D) / cam.f,
-        };
-      }
+      if (budget.left() <= 0) break;
+      tried++;
+      if (opts.onProgress && tried % 4 === 1) opts.onProgress(tried, plan.length);
+      const r = tryFocal(ctx, f, step / 2 + 0.012, budget, stats);
+      if (!r) continue;
+      const p = polish(ctx, r.cam);
+      if (p.pairs.length < 6 || p.logp > -9) continue;
+      // Gerçek çözümlerde yıldızlar birkaç piksel içinde oturur; büyük kalıntı rastlantısal bir
+      // eşleşmeyi gösterir (az yıldızlı fotoğraflarda yanlış yere oturan çözümler böyleydi).
+      if (!(p.rms <= Math.max(2.5, 0.002 * diag))) continue;
+      // EXIF odağıyla çok çelişen görüş açısı: büyük olasılıkla yanlış eşleşme
+      if (opts.focal35 && opts.focal35From === "exif" && Math.abs(Math.log(p.cam.f / fPrior)) > 0.4) continue;
+      const cam = p.cam;
+      const center = cam.pix2world((W - 1) / 2, (H - 1) / 2);
+      const hfov = 2 * Math.atan(W / 2 / cam.f) * R2D, vfov = 2 * Math.atan(H / 2 / cam.f) * R2D;
+      return {
+        // eşleşmeler HIP numarasıyla: ufuk kısıtıyla alt katalog kullanıldıysa sıra numaraları farklı
+        ok: true, cam, center, hfov, vfov, pairs: p.pairs, hips: p.pairs.map(([, i]) => catalog.stars[i].hip), rms: p.rms, logp: p.logp, radius: p.radius,
+        focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length, det,
+        pixscale: (3600 * R2D) / cam.f, horizonPrior: !!opts.zenith,
+      };
     }
     return { ok: false, reason: budget.left() <= 0 ? "timeout" : "no_match", focalsTried: tried, tested: stats.tested, ms: Date.now() - t0, nDet: det.length };
+  }
+
+  // ------------------------------------------------------------------ elle işaretleme
+  /**
+   * Işık kirliliğinde fotoğrafta 1–2 yıldız kalınca desen eşleştirmesi olanaksız: kullanıcı bir noktaya
+   * "bu Vega" der. pins: [{x, y, ra, dec}] (piksel ve yıldızın konumu).
+   *   - İki yıldız: kamera yönü iki yıldızdan (Horn); odak f verilmemişse iki yıldız arasındaki açıdan.
+   *   - Tek yıldız: odak f ve çekim anındaki başucu (zenith: {ra, dec}) gerekir; telefonun dik tutulduğu
+   *     (görüntünün yatay kenarı ufka paralel, üst kenarı gökyüzüne bakıyor) varsayılır. Yaklaşıktır.
+   * Döner: {R, f, assumedLevel} ya da null.
+   */
+  function pointing(pins, W, H, f, zenith) {
+    const cx = (W - 1) / 2, cy = (H - 1) / 2;
+    const S = pins.map((p) => radec2v(p.ra, p.dec));
+    const rays = (ff) => pins.map((p) => unit([p.x - cx, p.y - cy, ff]));
+    if (pins.length >= 2) {
+      if (!f) {
+        const want = sep(S[0], S[1]);
+        let lo = Math.max(W, H) / 2 / Math.tan(80 * D2R), hi = Math.max(W, H) / 2 / Math.tan(0.5 * D2R);
+        const ang = (ff) => sep(...rays(ff).slice(0, 2));
+        if (ang(lo) < want || ang(hi) > want) return null;          // iki nokta bu yıldızlar olamaz
+        for (let it = 0; it < 60; it++) { const mid = Math.sqrt(lo * hi); if (ang(mid) > want) lo = mid; else hi = mid; }
+        f = Math.sqrt(lo * hi);
+      }
+      return { R: attitude(rays(f), S), f, assumedLevel: false };
+    }
+    if (pins.length !== 1 || !f || !zenith) return null;
+    const u = rays(f)[0], s = S[0], z = radec2v(zenith.ra, zenith.dec);
+    // kameranın eksenleri gök koordinatlarında: R'nin satırları. Önce s'yi u'ya taşıyan herhangi bir R0,
+    // sonra s çevresinde döndürülerek görüntünün x ekseni ufka paralel, y ekseni (aşağı) yere bakacak açı aranır.
+    const frame = (a) => {
+      const t = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const b = unit(cross(a, t));
+      return [a, b, cross(a, b)];
+    };
+    const Fc = frame(u), Fs = frame(s);
+    const R0 = new Array(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) R0[r * 3 + c] = Fc[0][r] * Fs[0][c] + Fc[1][r] * Fs[1][c] + Fc[2][r] * Fs[2][c];
+    const rod = (v, k, th) => {                                       // v'yi k çevresinde th kadar döndür
+      const c = Math.cos(th), sn = Math.sin(th), kv = dot(k, v), kx = cross(k, v);
+      return [0, 1, 2].map((i) => v[i] * c + kx[i] * sn + k[i] * kv * (1 - c));
+    };
+    const axes = (th) => [0, 1, 2].map((r) => rod([R0[r * 3], R0[r * 3 + 1], R0[r * 3 + 2]], s, th));
+    const cost = (th) => { const [x, y] = axes(th); return dot(y, z) < 0 ? Math.abs(dot(x, z)) : 2 + dot(y, z); };
+    let best = 0, bc = Infinity;
+    for (let i = 0; i < 720; i++) { const th = (i / 720) * 2 * Math.PI, c = cost(th); if (c < bc) { bc = c; best = th; } }
+    let lo = best - Math.PI / 360, hi = best + Math.PI / 360;
+    for (let it = 0; it < 60; it++) {
+      const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+      if (cost(m1) < cost(m2)) hi = m2; else lo = m1;
+    }
+    const A = axes((lo + hi) / 2);
+    return { R: [...A[0], ...A[1], ...A[2]], f, assumedLevel: true };
   }
 
   // ------------------------------------------------------------------ Web Worker
@@ -687,7 +777,7 @@
           if (r.ok) {
             const c = r.cam;
             r.cam = { R: c.R, f: c.f, cx: c.cx, cy: c.cy, k1: c.k1, k2: c.k2, rpix: c.rpix };
-            r.pairs = r.pairs.map(([d, i, dx, dy]) => [d, catalog.stars[i].hip, dx, dy]);
+            r.pairs = r.pairs.map(([d, , dx, dy], t) => [d, r.hips[t], dx, dy]);
           }
           self.postMessage({ type: "result", result: r });
         }
@@ -697,5 +787,5 @@
     };
   }
 
-  global.LichSolve = { Catalog, Camera, solve, attitude, radec2v, v2radec, sep, logBinomTail };
+  global.LichSolve = { Catalog, Camera, solve, pointing, attitude, radec2v, v2radec, sep, logBinomTail };
 })(typeof window !== "undefined" ? window : globalThis);

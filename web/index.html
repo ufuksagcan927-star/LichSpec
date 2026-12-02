@@ -134,6 +134,25 @@
     </div>
   </dialog>
 
+  <dialog id="archive-dialog" class="upload">
+    <form method="dialog" class="upload-head">
+      <h2 id="archive-title">Arşiv görüntüsünde tara</h2>
+      <button class="icon" aria-label="Kapat" data-i18n-attr="aria-label:close">✕</button>
+    </form>
+    <div id="archive-status" class="upload-status" hidden></div>
+    <div id="archive-result" hidden>
+      <div class="solve-meta" id="archive-meta"></div>
+      <div class="solve-grid">
+        <div class="photo-wrap">
+          <img id="archive-img" alt="">
+          <svg id="archive-marks"></svg>
+        </div>
+        <ol id="archive-list" class="solve-list"></ol>
+      </div>
+      <p id="archive-note" class="muted archive-note"></p>
+    </div>
+  </dialog>
+
   <script type="module">
     import A from "https://cdn.jsdelivr.net/npm/aladin-lite@3.9.4/dist/aladin.js";
     window.A = A;
@@ -148,6 +167,7 @@
   <script src="js/fits.js"></script>
   <script src="js/solve.js"></script>
   <script src="js/phobetor.js"></script>
+  <script src="js/arsiv.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

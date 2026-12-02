@@ -290,5 +290,5 @@
 
   const isFits = (name, head) => /\.(fits?|fts)(\.gz)?$/i.test(name || "") || (head && head.startsWith("SIMPLE"));
 
-  global.LichFits = { solve, makeWcs, readHeader, findImage, isFits };
+  global.LichFits = { solve, makeWcs, readHeader, findImage, readPixels, isFits };
 })(window);
