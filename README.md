@@ -61,7 +61,7 @@ The name comes from the pulsar **Lich (PSR B1257+12)**, the first star found to 
 | | Planet (orbit) | Model | Role |
 |---|---|---|---|
 | ◉ | **Lich**, PSR B1257+12 | **[LichSpec](https://github.com/ufuksagcan927-star/LichSpec)** (this repository) | The sky explorer: runs the models in the browser and shows their results with sources |
-| ● | **Draugr** (A, 0.19 AU, 25 days) | **[Draugr](https://github.com/ufuksagcan927-star/Dragur)** | Explains the findings in plain language |
+| ● | **Draugr** (A, 0.19 AU, 25 days) | **[Draugr](https://github.com/ufuksagcan927-star/Draugr)** | Explains the findings in plain language |
 | ● | **Poltergeist** (B, 0.36 AU, 66 days) | **[Poltergeist](https://github.com/ufuksagcan927-star/Poltergeist)** | Predicts temperature, gravity, metallicity and elements from a star's spectrum |
 | ● | **Phobetor** (C, 0.46 AU, 98 days) | **[Phobetor](https://github.com/ufuksagcan927-star/Phobetor)** | Finds and classifies stars, galaxies, nebulae and clusters in sky images |
 
