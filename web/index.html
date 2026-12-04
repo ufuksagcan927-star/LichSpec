@@ -154,16 +154,16 @@
   </dialog>
 
   <script type="module">
-    // Aladin Lite önce jsDelivr'den; 12 saniyede gelmezse ya da hata verirse unpkg'den yüklenir.
+    // Aladin Lite önce jsDelivr'den; hata verirse unpkg'den yüklenir. Zaman sınırı yok: yavaş bağlantıda
+    // indirme kesilip baştan başlamasın.
     const SOURCES = [
       "https://cdn.jsdelivr.net/npm/aladin-lite@3.9.4/dist/aladin.js",
       "https://unpkg.com/aladin-lite@3.9.4/dist/aladin.js",
     ];
-    const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("zaman aşımı")), ms))]);
     const tried = [];
     for (const src of SOURCES) {
       try {
-        window.A = (await within(import(src), 12000)).default;
+        window.A = (await import(src)).default;
         break;
       } catch (e) {
         tried.push(`${new URL(src).host}: ${e.message || e}`);

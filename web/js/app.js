@@ -23,26 +23,62 @@
   let selected = null;     // kartı açık yıldız: gökyüzünde halkayla gösterilir
 
   // -------------------------------------------------------------- katalog
-  async function loadCatalog() {
-    const r = await fetch("data/bright_stars.json");
-    const j = await r.json();
-    const objects = (cols, rows, base) => rows.map((row) => {
-      const o = { ...base };
-      cols.forEach((c, i) => { if (row[i] !== null) o[c] = row[i]; });
-      return o;
-    });
+  /** JSON indir; yavaş bağlantıda inen miktarı onProgress(KB) ile bildir. */
+  async function fetchJson(url, onProgress) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    if (!onProgress || !r.body || !r.body.getReader) return r.json();
+    const reader = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      onProgress(got / 1024);
+    }
+    const buf = new Uint8Array(got);
+    let o = 0;
+    for (const p of parts) { buf.set(p, o); o += p.length; }
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+
+  let catalogReady;   // konum ve adlar inince çözülür (gökyüzü onu beklemeden açılır)
+  let detailReady = Promise.resolve(), detailDone = false;   // kart ayrıntıları (paralaks, Gaia DR3 ...)
+  const objects = (cols, rows, base) => rows.map((row) => {
+    const o = { ...base };
+    cols.forEach((c, i) => { if (row[i] !== null) o[c] = row[i]; });
+    return o;
+  });
+  async function loadCatalog(onProgress) {
+    const j = await fetchJson("data/stars_core.json", onProgress);
     // Hipparcos satırları + Hipparcos'ta olmayan ünlü yıldızlar (Wolf 359, TRAPPIST-1…: doğrudan Gaia DR3)
-    STARS = objects(j.meta.cols, j.stars, {}).concat(objects(j.meta.extra_cols || [], j.extra || [], { _origin: "gaia" }));
-    STARS.forEach((s) => { D.cleanSpec(s); if (s.hip) byHip.set(s.hip, s); });
+    const hipRows = objects(j.meta.cols, j.stars, {});
+    const extra = objects(j.meta.extra_cols || [], j.extra || [], { _origin: "gaia" });
+    extra.forEach((s) => D.cleanSpec(s));
+    STARS = hipRows.concat(extra);
+    STARS.forEach((s) => { if (s.hip) byHip.set(s.hip, s); });
     // Adı yazılan parlak yıldızlardan biri daha parlak bir komşusunun dibindeyse (α Cen A/B) adı yazılmaz
     const labelled = STARS.filter((s) => s.name && s.v < 2.6).sort((a, b) => a.v - b.v);
     labelled.forEach((s, i) => { if (labelled.slice(0, i).some((b) => angSep(s.ra, s.dec, b.ra, b.dec) < 0.05)) s._nolabel = true; });
     $("#star-count").textContent = STARS.length.toLocaleString(locale);
+    // Kart ayrıntıları arkadan: aynı sıradaki satırların öteki sütunları
+    detailReady = fetchJson("data/stars_detail.json").then((d) => {
+      d.rows.forEach((row, k) => {
+        const s = hipRows[k];
+        d.cols.forEach((c, i) => { if (row[i] !== null) s[c] = row[i]; });
+        D.cleanSpec(s);
+      });
+      detailDone = true;
+    }).catch((e) => console.error("Yıldız ayrıntıları yüklenemedi:", e));
+  }
+
+  function addStarSources() {
+    starCat.addSources(STARS.map((s) => A.source(s.ra, s.dec, { star: s, name: D.title(s) })));
   }
 
   async function loadConstellations() {
-    const r = await fetch("data/constellations.json");
-    CONS = await r.json();
+    CONS = await fetchJson("data/constellations.json");
   }
 
   function starRadius(v) {
@@ -154,8 +190,7 @@
   }
 
   async function initSky() {
-    // WebGL2 olmayan ya da WebAssembly'yi engelleyen tarayıcıda A.init hiç bitmeyebilir.
-    await withTimeout(A.init, 20000, L("Aladin Lite 20 saniyede başlamadı (tarayıcıda WebGL2 kapalı olabilir)", "Aladin Lite did not start in 20 seconds (WebGL2 may be off in this browser)"));
+    await A.init;
     // Açılışta gözlemcinin yerinden güneye, ufkun 35° üstüne bakılır.
     const place = LichSky.defaultPlace();
     const start = LichSky.hor2eq(35, 180, LichSky.lst(new Date(), place.lon), place.lat);
@@ -213,7 +248,7 @@
 
     starCat = A.catalog({ name: "LichSpec parlak yıldızlar", shape: drawStar, sourceSize: 14, color: "#ffffff", onClick: null });
     aladin.addCatalog(starCat);
-    starCat.addSources(STARS.map((s) => A.source(s.ra, s.dec, { star: s, name: D.title(s) })));
+    if (STARS.length) addStarSources();
 
     footprintLayer = A.graphicOverlay({ color: "#19c9d4", lineWidth: 2, name: "Yüklenen fotoğraf" });
     aladin.addOverlay(footprintLayer);
@@ -260,7 +295,9 @@
       ? L(`${cap(v.dir)} yönüne, ufkun ${alt}° ${v.alt >= 0 ? "üstüne" : "altına"} bakıyorsun · görüş alanı ${fovTxt}`,
         `Looking ${v.dir}, ${alt}° ${v.alt >= 0 ? "above" : "below"} the horizon · field of view ${fovTxt}`)
       : `RA ${D.fmt(v.ra, 2)}°  Dec ${D.fmt(v.dec, 2)}° · ${L("görüş alanı", "field of view")} ${fovTxt}`;
+    if (!catalogDone) $("#sky-status").textContent += starsNote();
   }
+  function updateStatusNow() { if (sky) updateStatus(sky.view()); }
   const cap = (t) => t.charAt(0).toLocaleUpperCase(locale) + t.slice(1);
 
   function updatePlace() {
@@ -538,6 +575,16 @@
   function showStar(s, { goto = true, pending = false, keepScroll = false } = {}) {
     select(s);
     const hid = goto ? gotoStar(s) : "";
+    // Yavaş bağlantıda kart ayrıntıları (paralaks, tayf türü, Gaia DR3) henüz inmemiş olabilir: yarım bilgiyle
+    // (ör. tayf türü yerine renkten tahmin) kart yazılmaz; ayrıntı gelince kart açılır.
+    if (!detailDone && s._origin !== "gaia") {
+      const body = $("#panel-body");
+      body.innerHTML = `<h2 style="margin:0 0 6px">${esc(D.title(s))}</h2><p class="note">${L("Ölçümler yükleniyor… Bağlantı yavaşsa birkaç saniye sürebilir.", "Loading the measurements… This can take a few seconds on a slow connection.")}</p>`;
+      body.dataset.hip = s.hip ? String(s.hip) : "";
+      detailReady.then(() => { if (detailDone && selected === s && body.dataset.hip === String(s.hip)) showStar(s, { goto: false, pending, keepScroll: true }); });
+      if (!keepScroll) revealCard(goto);
+      return;
+    }
     const d = D.derive(s);
     const body = $("#panel-body");
     const ids = (s._origin === "gaia"
@@ -1112,6 +1159,7 @@
 
     // JPG/PNG gece fotoğrafı: Phobetor yıldızları tarayıcıda bulur, LichSolve deseni kataloğla eşleştirir.
     async function solvePhoto(f) {
+      await catalogReady;
       const say = (t) => { status.hidden = false; status.className = "upload-status"; status.textContent = t; };
       say(L("Fotoğraf açılıyor…", "Opening the photo…"));
       const exifP = LichPhobetor.readExif(f);
@@ -1608,15 +1656,25 @@
    * yazısında sonsuza kadar beklemek yerine hangi adımda kalındığı ve hata metni gösterilir.
    */
   const BOOT = {
-    catalog: L("Yıldız kataloğu yükleniyor…", "Loading the star catalogue…"),
     aladin: L("Gökyüzü görüntüleyicisi (Aladin Lite) yükleniyor…", "Loading the sky viewer (Aladin Lite)…"),
     sky: L("Gökyüzü başlatılıyor…", "Starting the sky…"),
   };
-  let bootStep = null, booted = false;
-  const RELOAD = L(" Sayfayı yenilemeyi dene (bilgisayarda Ctrl+F5).", " Try reloading the page (Ctrl+F5 on a computer).");
+  let bootStep = null, booted = false, bootStart = Date.now();
+  let catalogKB = 0, catalogStarted = false, catalogDone = false, catalogError = "";
+  const RELOAD = L(" Sayfayı yenilemeyi dene (F5).", " Try reloading the page (F5).");
+  /** Yıldız kataloğu daha inmediyse durum satırının sonuna eklenen not. */
+  function starsNote() {
+    if (catalogDone || !catalogStarted) return "";
+    if (catalogError) return L(` · yıldız kataloğu yüklenemedi: ${catalogError}`, ` · the star catalogue could not be loaded: ${catalogError}`);
+    return L(` · yıldızlar yükleniyor (${fmtKB(catalogKB)})`, ` · loading stars (${fmtKB(catalogKB)})`);
+  }
+  const fmtKB = (kb) => (kb >= 1024 ? `${D.fmt(kb / 1024, 1)} MB` : `${Math.round(kb)} KB`);
+  const slowNote = () => (Date.now() - bootStart > 20000
+    ? L(" İnternet bağlantısı çok yavaş görünüyor, bekliyorum.", " The connection looks very slow; still waiting.") : "");
   function bootStatus(step) {
-    bootStep = step;
-    $("#sky-status").textContent = BOOT[step];
+    if (step) bootStep = step;
+    if (booted || !bootStep) return;
+    $("#sky-status").textContent = BOOT[bootStep] + starsNote() + slowNote();
   }
   function bootFail(msg) {
     if (booted) return;
@@ -1627,42 +1685,50 @@
   function bootErrorText(e) {
     return (e && (e.message || e.reason && e.reason.message)) || String(e && (e.reason || e) || "");
   }
-  // Açılış sırasındaki son hata yalnız not edilir: Aladin ulaşılamayan bir görüntü sunucusu için de hata
-  // fırlatıyor ama gökyüzü yine açılıyor. Bekçi süresi dolarsa bu not da gösterilir.
-  let lastBootError = "";
-  window.addEventListener("error", (e) => { if (!booted) lastBootError = bootErrorText(e); });
-  window.addEventListener("unhandledrejection", (e) => { if (!booted) lastBootError = bootErrorText(e); });
-  const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))]);
 
   async function main() {
-    // Bekçi: 45 saniyede gökyüzü açılmadıysa hangi adımda kalındığını yaz.
-    setTimeout(() => {
-      if (!booted && bootStep) bootFail(L(`Gökyüzü 45 saniyedir açılamadı, şu adımda bekliyor: ${BOOT[bootStep]} İnternet bağlantısı yavaş olabilir.`,
-        `The sky has not opened in 45 seconds; it is waiting at: ${BOOT[bootStep]} The connection may be slow.`)
-        + (lastBootError ? L(` Son hata: ${lastBootError}.`, ` Last error: ${lastBootError}.`) : ""));
-    }, 45000);
-    bootStatus("catalog");
     document.querySelectorAll(".deep-legend canvas[data-g]").forEach((c) => LichDeep.legendIcon(c, c.dataset.g));
     initLayersMenu();
     initUpload();
+    // Yavaş bağlantıda hiçbir şey zaman aşımıyla kesilmez: inen miktar durum satırında görünür, gökyüzü
+    // yıldız kataloğunu beklemeden açılır, yıldızlar inince eklenir.
+    bootStatus("aladin");
+    const tick = setInterval(() => (booted ? updateStatusNow() : bootStatus()), 1000);
+    // Yıldız kataloğu Aladin Lite indikten sonra istenir: yavaş bağlantıda ikisi bant genişliğini paylaşınca
+    // gökyüzü ikisinin toplamı kadar gecikiyordu. Hızlı bağlantıda bu bekleme bir iki saniyedir.
+    const aladinSettled = new Promise((res) => {
+      if (window.A || window.LICH_ALADIN_ERRORS) return res();
+      window.addEventListener("aladin-ready", res, { once: true });
+      window.addEventListener("aladin-failed", res, { once: true });
+    });
+    catalogReady = aladinSettled.then(() => { catalogStarted = true; return loadCatalog((kb) => { catalogKB = kb; }); }).then(() => {
+      catalogDone = true;
+      initSearch();
+      if (starCat) { addStarSources(); if (sky) sky.redraw(); }
+      updateStatusNow();
+    }, (e) => {
+      catalogError = bootErrorText(e);
+      console.error("Yıldız kataloğu yüklenemedi:", e);
+      updateStatusNow();
+    });
+    const detect = LichData.detect();
     try {
-      await withTimeout(Promise.all([loadCatalog(), loadConstellations()]), 30000, L("30 saniyede inmedi.", "not downloaded in 30 seconds."));
+      await loadConstellations();
     } catch (e) {
-      bootFail(L("Yıldız kataloğu yüklenemedi: ", "The star catalogue could not be loaded: ") + e.message);
+      clearInterval(tick);
+      bootFail(L("Takımyıldız çizgileri yüklenemedi: ", "The constellation lines could not be loaded: ") + bootErrorText(e));
       return;
     }
-    initSearch();
-    await LichData.detect();
+    await detect;
 
-    bootStatus("aladin");
     const ready = await new Promise((res) => {
       if (window.A) return res(true);
       if (window.LICH_ALADIN_ERRORS) return res(false);   // iki kaynak da denenip bitti
       window.addEventListener("aladin-ready", () => res(true), { once: true });
       window.addEventListener("aladin-failed", () => res(false), { once: true });
-      setTimeout(() => res(!!window.A), 30000);
     });
     if (!ready) {
+      clearInterval(tick);
       const why = (window.LICH_ALADIN_ERRORS || []).join("; ");
       bootFail(L("Aladin Lite yüklenemedi (internet bağlantısını kontrol et).", "Aladin Lite could not be loaded (check your internet connection).") + (why ? ` [${why}]` : ""));
       return;
@@ -1671,15 +1737,17 @@
     try {
       await initSky();
     } catch (e) {
+      clearInterval(tick);
       bootFail(L("Gökyüzü başlatılamadı: ", "The sky could not be started: ") + bootErrorText(e));
       return;
     }
     booted = true;
-    if (sky) updateStatus(sky.view());
+    updateStatusNow();
+    catalogReady.then(() => clearInterval(tick));
     $("#toggle-stars").onchange = (e) => (e.target.checked ? starCat.show() : starCat.hide());
     $("#toggle-lines").onchange = (e) => sky.setLines(e.target.checked);
     $("#toggle-deep").onchange = (e) => { LichDeep.setOn(e.target.checked); sky.redraw(); };
-    LichDeep.load().then((n) => {
+    catalogReady.then(() => LichDeep.load()).then((n) => {
       sky.redraw();
       const el = $("#deep-count");
       if (el) el.textContent = (n.dso + n.compact).toLocaleString(locale);
@@ -1697,7 +1765,7 @@
     };
     $("#btn-locate").onclick = locate;
     window.lichspec = {
-      aladin, STARS, showStar, renderSolve, sky, data: LichData,
+      aladin, get STARS() { return STARS; }, showStar, renderSolve, sky, data: LichData,
       search: (q) => searchIndex(LichSearch.build(searchItems()), q, 10).map((r) => (r.item.kind === "con" ? r.item.abbr : r.item.kind === "deep" ? LichDeep.title(r.item.obj) : D.title(r.item.star))),
       deep: LichDeep, showDeep,
       get gaiaMode() { return gaiaMode; },
