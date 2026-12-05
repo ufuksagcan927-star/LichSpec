@@ -709,8 +709,12 @@
     const live = () => token === draugrToken && box.isConnected;
     const kart = M.kartGirdisi(M.facts(s, d));
     const gecmis = [];
-    const ORNEK = EN ? ["Tell me about this star.", "How far away is it?", "How hot is it?", "What kind of star is it?"]
-      : ["Bu yıldızı anlat.", "Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?"];
+    const ORNEK = EN ? ["How far away is it?", "How hot is it?", "What kind of star is it?", "Can I see it with the naked eye?"]
+      : ["Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?", "Çıplak gözle görebilir miyim?"];
+    // "Bu yıldızı anlat" türü istekler: kartın üstündeki şablon anlatım zaten bu (doğrulanmış, yalnızca ölçülen
+    // değerler). Model çalıştırılmaz, şablon verilir; sohbet geçmişine de eğitimdeki gibi ilk tur olarak girer.
+    const ANLAT = /^\W*(bu yıldızı (bana )?anlat|bana bu yıldızdan bahset|bu yıldızdan bahset|bu yıldız hakkında ne biliniyor|kartı özetle|anlat|tell me about (this|the) star|describe (this|the) star|what is known about (this|the) star|summari[sz]e the card|describe it|tell me about it)\W*$/i;
+    const sablon = () => D.narrate(s, d).map((h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n");
 
     const chatUi = () => {
       box.innerHTML = `
@@ -737,6 +741,13 @@
         if (!q || busy) return;
         busy = true; send.disabled = true; input.value = "";
         add("q", q);
+        if (ANLAT.test(q)) {
+          const t = sablon();
+          add("a", `${t}\n${L("(Kartın şablon anlatımı: yalnızca ölçülen değerler.)", "(The card's template narration: measured values only.)")}`);
+          gecmis.push([q, t]);
+          busy = false; send.disabled = false;
+          return;
+        }
         const wait = add("a wait", M.yuklendi ? L("Düşünüyor…", "Thinking…") : L("Draugr hazırlanıyor…", "Getting Draugr ready…"));
         try {
           const r = await M.cevapla(kart, q, gecmis, {
