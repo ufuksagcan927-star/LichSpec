@@ -500,7 +500,7 @@
   }
 
   global.LichPhobetor = {
-    init, detect, loadImage, readExif, openModel,
+    init, detect, loadImage, readExif, openModel, runtime,
     get backend() { return backend; },
     THRESHOLD, ORT_VERSION,
   };

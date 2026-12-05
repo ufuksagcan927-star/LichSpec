@@ -323,3 +323,21 @@ dialog.upload::backdrop { background: #05060cb3; }
   .panel { width: min(42vw, 340px); }
   .solve-list { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); }
 }
+
+/* ---------- Draugr sohbeti ---------- */
+.dr-log { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; max-height: 360px; overflow-y: auto; }
+.dr-log:empty { display: none; }
+.dr-msg { padding: 8px 10px; border-radius: 10px; max-width: 92%; overflow-wrap: anywhere; }
+.dr-msg.q { align-self: flex-end; background: #7a4dff33; border: 1px solid #7a4dff55; }
+.dr-msg.a { align-self: flex-start; background: var(--bg-3); border: 1px solid var(--line); }
+.dr-msg.wait { color: var(--muted); font-style: italic; }
+.dr-msg.unverified { border-color: #ffb84d55; color: var(--warn); }
+.dr-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.dr-suggest .chip { cursor: pointer; }
+.dr-suggest .chip:hover { color: var(--text); border-color: var(--violet); }
+.dr-form { display: flex; gap: 8px; }
+.dr-form input {
+  flex: 1; min-width: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font: inherit;
+}
+.dr-form input:focus { outline: 2px solid var(--violet); outline-offset: -1px; }
