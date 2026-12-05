@@ -125,7 +125,7 @@
       if (vals.some((v) => !isFinite(v))) continue;
       const a = m.index, e = a + m[0].length;
       if ((text.slice(Math.max(0, a - 2), a) + text.slice(e, e + 2)).includes("%")) vals = vals.concat(vals.map((x) => x / 100));
-      out.push([m[0], vals]);
+      out.push([m[0], vals, a]);
     }
     return out;
   }
@@ -143,11 +143,14 @@
     const known = new Set(walk(facts));
     for (const k of [...known]) known.add(Math.abs(k));
     const bad = [];
-    for (const [tok, cands] of numbers(text)) {
+    for (const [tok, cands, bas] of numbers(text)) {
       let ok = false;
+      // Ad parçası olan küçük sayılar ("Gaia DR3", "M2") serbest. Tek başına duran küçük sayılar
+      // ("~%5", "3 kat", "0.00") ölçüm gibi okunur, kartta olmalıdır (Draugr #8).
+      const adParcasi = bas > 0 && /\p{L}/u.test(text[bas - 1]);
       for (let v of cands) {
         v = Math.abs(v);
-        if (v < 10 && v === Math.trunc(v) && !/[.,]\d+$/.test(tok)) ok = true;
+        if (adParcasi && v < 10 && v === Math.trunc(v)) ok = true;
         const m = tok.match(/[.,](\d{1,2})$/);
         const dec = m && !/\d[.,]\d{3}$/.test(tok) ? m[1].length : 0;
         for (const k of known) {
