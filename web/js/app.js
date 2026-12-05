@@ -748,7 +748,8 @@
           });
           if (!live() || !r) return;
           wait.remove();
-          add(r.dogrulandi ? "a" : "a unverified", r.cevap);
+          add(r.dogrulandi ? "a" : "a unverified", r.dogrulandi ? r.cevap
+            : `${r.cevap} ${L("Kartın üstündeki Anlatım bölümü bu yıldızı şablonla, yalnızca ölçülen değerlerle anlatıyor.", "The Narration section at the top of the card describes this star with the template, from measured values only.")}`);
           if (r.dogrulandi && r.deneme > 0) gecmis.push([q, r.cevap]);
         } catch (e) {
           console.error("Draugr:", e);
