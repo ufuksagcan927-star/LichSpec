@@ -124,7 +124,8 @@
       let vals = parseNum(m[0]);
       if (vals.some((v) => !isFinite(v))) continue;
       const a = m.index, e = a + m[0].length;
-      if ((text.slice(Math.max(0, a - 2), a) + text.slice(e, e + 2)).includes("%")) vals = vals.concat(vals.map((x) => x / 100));
+      // "%46" / "46%" yalnızca oran olarak (0,46) okunur: "~%5" çıplak 5 gibi sayılmaz (Draugr #9)
+      if ((text.slice(Math.max(0, a - 2), a) + text.slice(e, e + 2)).includes("%")) vals = vals.map((x) => x / 100);
       out.push([m[0], vals, a]);
     }
     return out;
@@ -135,26 +136,37 @@
     if (typeof x === "number") { yield x; return; }
     if (typeof x === "string") { for (const [, vals] of numbers(x)) yield* vals; return; }
     if (Array.isArray(x)) { for (const v of x) yield* walk(v); return; }
-    if (typeof x === "object") for (const v of Object.values(x)) yield* walk(v);
+    if (typeof x === "object") {
+      for (const [k, v] of Object.entries(x)) {
+        if (k.endsWith("_pct") && typeof v === "number") yield v / 100; // *_pct alanları oran olarak da
+        yield* walk(v);
+      }
+    }
   }
 
-  /** Metinde olup kartta olmayan sayılar (boş = geçti). */
+  /** Metinde olup kartta olmayan sayılar (boş = geçti). data/verify.py check_numbers ile aynı. */
   function checkNumbers(text, facts) {
     const known = new Set(walk(facts));
-    for (const k of [...known]) known.add(Math.abs(k));
+    // Eksi işaretli değerler işaretsiz yazılabilir; ancak ondalıksız küçük bir sayı ("5 kat") mutlak kadir
+    // -5,1 gibi bir değerle işaretsiz eşleşmez.
+    const isaretsiz = new Set([...known].filter((v) => v < 0).map((v) => Math.abs(v)));
+    const hepsi = new Set([...known, ...isaretsiz]);
     const bad = [];
     for (const [tok, cands, bas] of numbers(text)) {
       let ok = false;
       // Ad parçası olan küçük sayılar ("Gaia DR3", "M2") serbest. Tek başına duran küçük sayılar
       // ("~%5", "3 kat", "0.00") ölçüm gibi okunur, kartta olmalıdır (Draugr #8).
       const adParcasi = bas > 0 && /\p{L}/u.test(text[bas - 1]);
-      for (let v of cands) {
-        v = Math.abs(v);
+      const son = bas + tok.length;
+      const yuzde = (text.slice(Math.max(0, bas - 2), bas) + text.slice(son, son + 2)).includes("%");
+      for (const v of cands) {
         if (adParcasi && v < 10 && v === Math.trunc(v)) ok = true;
+        // yazılan basamak sayısına göre yuvarlama payı: "22" → ±0,5, "0,45" → ±0,005
         const m = tok.match(/[.,](\d{1,2})$/);
         const dec = m && !/\d[.,]\d{3}$/.test(tok) ? m[1].length : 0;
-        for (const k of known) {
-          const tol = Math.max(0.5 * 10 ** -dec, Math.abs(k) * 0.006) * 1.001;
+        const aday = dec === 0 && Math.abs(v) < 10 ? known : hepsi;
+        for (const k of aday) {
+          const tol = Math.max((0.5 * 10 ** -dec) / (yuzde ? 100 : 1), Math.abs(k) * 0.006) * 1.001;
           if (Math.abs(v - k) <= tol || (v < 1 && Math.abs(v - k) <= 0.005 * 1.001)) { ok = true; break; }
         }
         if (ok) break;
