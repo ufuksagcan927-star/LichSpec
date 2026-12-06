@@ -659,6 +659,11 @@
       </div>
 
       <div class="section">
+        <h3>${L("Draugr'a sor", "Ask Draugr")} <span class="tag draugr">${L("Draugr · dil modeli", "Draugr · language model")}</span></h3>
+        <div id="draugr-chat"></div>
+      </div>
+
+      <div class="section">
         <h3>${L("Ölçülen veriler", "Measured data")}</h3>
         <dl class="facts">${facts.join("")}</dl>
         ${s._spec_skip ? `<p class="note">${specSkipNote(s._spec_skip)}</p>` : ""}
@@ -679,6 +684,7 @@
       </div>`}
     `;
     if ($("#btn-gaia")) $("#btn-gaia").onclick = () => loadGaia(s.ra, s.dec, 30, $("#gaia-live"), s);
+    draugrChat($("#draugr-chat"), s, d);
     body.dataset.gaia = s._origin === "gaia" ? String(s.gaia) : "";
     if (pending) body.insertAdjacentHTML("afterbegin", `<p class="note" id="gaia-detail-status">${L("Gaia DR3'ten bu yıldızın tüm ölçümleri getiriliyor…", "Fetching all of this star's measurements from Gaia DR3…")}</p>`);
     if (!keepScroll) revealCard(goto);
@@ -689,6 +695,116 @@
    * gökyüzü yeni bir yere döndüyse (hızlı düğme, arama, karttaki bağlantı) sayfa başa kayar, dönüş ve
    * kartın başı birlikte görünür. Gökyüzüne dokunarak açılan kartta sayfa yerinde kalır.
    */
+  // -------------------------------------------------------------- Draugr sohbeti
+  /**
+   * Kartın "Draugr'a sor" bölümü. Model yalnızca kullanıcı "indir" dediğinde iner ve tarayıcıda saklanır;
+   * daha önce indirildiyse doğrudan soru kutusu açılır. Sohbet bu yıldızın kartıyla yapılır: başka yıldıza
+   * geçilince yeniden başlar. Cevaplar kartla denetlenir (web/js/draugr_lm.js).
+   */
+  let draugrToken = 0;
+  function draugrChat(box, s, d) {
+    if (!box || !window.LichDraugrLM) return;
+    const M = window.LichDraugrLM;
+    const token = ++draugrToken;
+    const live = () => token === draugrToken && box.isConnected;
+    const kart = M.kartGirdisi(M.facts(s, d));
+    const gecmis = [];
+    const ORNEK = EN ? ["How far away is it?", "How hot is it?", "What kind of star is it?", "Can I see it with the naked eye?"]
+      : ["Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?", "Çıplak gözle görebilir miyim?"];
+    // "Bu yıldızı anlat" türü istekler: kartın üstündeki şablon anlatım zaten bu (doğrulanmış, yalnızca ölçülen
+    // değerler). Model çalıştırılmaz, şablon verilir; sohbet geçmişine de eğitimdeki gibi ilk tur olarak girer.
+    const ANLAT = /^\W*(bu yıldızı (bana )?anlat|bana bu yıldızdan bahset|bu yıldızdan bahset|bu yıldız hakkında ne biliniyor|kartı özetle|anlat|tell me about (this|the) star|describe (this|the) star|what is known about (this|the) star|summari[sz]e the card|describe it|tell me about it)\W*$/i;
+    const sablon = () => D.narrate(s, d).map((h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n");
+
+    const chatUi = () => {
+      box.innerHTML = `
+        <div class="dr-log" aria-live="polite"></div>
+        <div class="dr-suggest">${ORNEK.map((q) => `<button type="button" class="chip dr-q">${esc(q)}</button>`).join("")}</div>
+        <form class="dr-form">
+          <input type="text" maxlength="200" placeholder="${L("Bu yıldız hakkında bir şey sor…", "Ask something about this star…")}" aria-label="${L("Draugr'a soru", "Question for Draugr")}">
+          <button class="btn primary" type="submit">${L("Sor", "Ask")}</button>
+        </form>
+        <p class="note">${L("Draugr yalnızca bu kartın ölçümleriyle konuşur. Her cevap kartla denetlenir: kartta olmayan bir sayı ya da konu içeren cevap gösterilmez. Model tarayıcında çalışır, sorular hiçbir yere gönderilmez.",
+    "Draugr only talks about this card's measurements. Every answer is checked against the card: an answer with a number or topic the card doesn't hold is never shown. The model runs in your browser; questions are not sent anywhere.")}</p>`;
+      const log = box.querySelector(".dr-log"), form = box.querySelector(".dr-form"), input = form.querySelector("input"), send = form.querySelector("button");
+      const add = (cls, text) => {
+        const p = document.createElement("div");
+        p.className = `dr-msg ${cls}`;
+        p.innerHTML = esc(text).replace(/\n/g, "<br>");
+        log.appendChild(p);
+        log.scrollTop = log.scrollHeight;
+        return p;
+      };
+      let busy = false;
+      const ask = async (q) => {
+        q = q.trim();
+        if (!q || busy) return;
+        busy = true; send.disabled = true; input.value = "";
+        add("q", q);
+        if (ANLAT.test(q)) {
+          const t = sablon();
+          add("a", `${t}\n${L("(Kartın şablon anlatımı: yalnızca ölçülen değerler.)", "(The card's template narration: measured values only.)")}`);
+          gecmis.push([q, t]);
+          busy = false; send.disabled = false;
+          return;
+        }
+        const wait = add("a wait", M.yuklendi ? L("Düşünüyor…", "Thinking…") : L("Draugr hazırlanıyor…", "Getting Draugr ready…"));
+        try {
+          const r = await M.cevapla(kart, q, gecmis, {
+            iptal: () => !live(),
+            siteDili: EN ? "en" : "tr",
+            onDeneme: (i) => {
+              if (i > 1) wait.textContent = L(`İlk cevap kartla denetimden geçmedi, yeniden yazıyor (${i}. deneme)…`, `The first answer didn't pass the check against the card; rewriting (attempt ${i})…`);
+            },
+          });
+          if (!live() || !r) return;
+          wait.remove();
+          add(r.dogrulandi ? "a" : "a unverified", r.dogrulandi ? r.cevap
+            : `${r.cevap} ${L("Kartın üstündeki Anlatım bölümü bu yıldızı şablonla, yalnızca ölçülen değerlerle anlatıyor.", "The Narration section at the top of the card describes this star with the template, from measured values only.")}`);
+          if (r.dogrulandi && r.deneme > 0) gecmis.push([q, r.cevap]);
+        } catch (e) {
+          console.error("Draugr:", e);
+          if (live()) { wait.className = "dr-msg a unverified"; wait.textContent = L("Draugr çalıştırılamadı: ", "Draugr could not run: ") + (e.message || e); }
+        } finally {
+          busy = false; send.disabled = false;
+        }
+      };
+      form.onsubmit = (e) => { e.preventDefault(); ask(input.value); };
+      box.querySelectorAll(".dr-q").forEach((b) => { b.onclick = () => ask(b.textContent); });
+    };
+
+    const downloadUi = () => {
+      box.innerHTML = `
+        <button class="btn primary" type="button" id="dr-get">${L(`Draugr'u indir (${M.BOYUT_MB} MB)`, `Download Draugr (${M.BOYUT_MB} MB)`)}</button>
+        <p class="note">${L("Draugr, bu yıldız hakkındaki sorularını kartın ölçümleriyle cevaplayan küçük bir dil modeli (42 milyon parametre). Yalnızca bir kez iner, sonra tarayıcında saklanır; tamamen tarayıcında çalışır.",
+    "Draugr is a small language model (42 million parameters) that answers your questions about this star from the card's measurements. It downloads once and is then kept in your browser; it runs entirely in your browser.")}</p>`;
+      const btn = box.querySelector("#dr-get");
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const mb = (x) => (x / 1e6).toFixed(1);
+        try {
+          await M.yukle((got, total) => {
+            if (!live()) return;
+            btn.textContent = total ? `${L("İndiriliyor…", "Downloading…")} ${Math.round((100 * got) / total)}% (${mb(got)} / ${mb(total)} MB)` : `${L("İndiriliyor…", "Downloading…")} ${mb(got)} MB`;
+          });
+          if (live()) chatUi();
+        } catch (err) {
+          console.error("Draugr:", err);
+          if (!live()) return;
+          btn.disabled = false;
+          btn.textContent = L("Yeniden dene", "Try again");
+          box.querySelector(".note").textContent = L("Draugr indirilemedi: ", "Draugr could not be downloaded: ") + (err.message || err);
+        }
+      };
+    };
+
+    if (M.yuklendi) { chatUi(); return; }
+    M.indirildi().then((ok) => {
+      if (!live()) return;
+      if (ok) { chatUi(); M.yukle().catch(() => {}); } else downloadUi();
+    });
+  }
+
   const NARRATION = `${L("Anlatım", "Narration")} <span class="tag draugr">${L("Draugr · şablon", "Draugr · template")}</span>`;
   function revealCard(moved) {
     $("#panel").scrollTop = 0;
