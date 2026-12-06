@@ -102,13 +102,32 @@
    * Dönüş: { durum: "tamam", pg, tum, aralikDisi } | { durum: "tayf_yok" }
    *   pg: kartın "pg" alanı (aralık dışındaysa null), tum: 33 çıktının hepsi [{ad, deger, hata}].
    */
-  async function tahmin(sourceId) {
+  // Aynı yıldız için tek iş (Gaia yıldızının kartı önce yarım, sonra tam bilgiyle iki kez çizilir) ve
+  // onnxruntime-web aynı oturumda aynı anda iki run() kabul etmez ("Session already started"): sıraya konur.
+  const sonuc = new Map();
+  let sira = Promise.resolve();
+  function tahmin(sourceId) {
+    const id = String(sourceId || "").replace(/\D/g, "");
+    if (!sonuc.has(id)) {
+      const p = tahminEt(id);
+      sonuc.set(id, p);
+      p.catch(() => sonuc.delete(id));
+    }
+    return sonuc.get(id);
+  }
+  async function calistir(m, feeds) {
+    const is = sira.then(() => m.session.run(feeds));
+    sira = is.catch(() => {});
+    return is;
+  }
+
+  async function tahminEt(sourceId) {
     const [sp, m] = await Promise.all([tayf(sourceId), yukle()]);
     if (!sp) return { durum: "tayf_yok" };
     const x = girdi(sp.flux, sp.err, m.meta);
     if (!x) return { durum: "tayf_yok" };
     const n = m.meta.dalgaboyu_nm.length;
-    const o = await m.session.run({ x: new m.ort.Tensor("float32", x, [1, 2, n]) });
+    const o = await calistir(m, { x: new m.ort.Tensor("float32", x, [1, 2, n]) });
     const mean = o.mean.data, lv = o.logvar.data, { mu, sd, targets } = m.meta;
     const tum = targets.map((ad, j) => ({ ad, deger: mean[j] * sd[j] + mu[j], hata: Math.exp(0.5 * lv[j]) * sd[j] }));
     const by = Object.fromEntries(tum.map((t) => [t.ad, t]));
