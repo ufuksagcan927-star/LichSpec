@@ -43,6 +43,7 @@ const PROBES = [
   ["Gaia DR3 HiPS catalogue", "https://hipscat.cds.unistra.fr/HiPSCatService/I/355/gaiadr3/properties"],
   ["VizieR CfA Gaia DR3 by Source+position, all columns", `${CFA}?-source=I/355/gaiadr3&-c=132.84%20%2B11.80&-c.rs=900&Source=604917354477128448&-out.all=1&-out.max=1`],
   ["VizieR CfA Gaia DR3 paramp by Source+position", `${CFA}?-source=I/355/paramp&-c=132.84%20%2B11.80&-c.rs=900&Source=604917354477128448&-out.all=1&-out.max=1`],
+  ["GAVO Gaia DR3 XP spectrum (Poltergeist)", "https://dc.g-vo.org/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=" + encodeURIComponent("SELECT source_id, flux, flux_error FROM gdr3spec.spectra WHERE source_id = 604917354477128448")],
   ["IRSA DSS2 HiPS", "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color/properties"],
   ["CDS Mellinger HiPS", "https://alasky.cds.unistra.fr/MellingerRGB/properties"],
 ];
@@ -309,6 +310,12 @@ async function dumpShot(page, name, { full = false } = {}) {
     log(card.narration);
     log(card.facts);
     if (!card.title || !/Gaia/.test(card.title)) failures.push("Gaia star card did not open");
+    // Poltergeist: XP tayfı GAVO'dan gelir, model tarayıcıda çalışır (GAVO yavaş ya da kapalıysa yalnızca uyarı)
+    const tPg = Date.now();
+    await page.waitForFunction(() => document.querySelector("#pg-box .pg-facts, #pg-box .note:not(.pg-wait)"), null, { timeout: 90000 }).catch(() => {});
+    const pg = await page.evaluate(() => ({ text: document.querySelector("#pg-box")?.innerText || "", ok: !!document.querySelector("#pg-box .pg-facts") }));
+    log(`Poltergeist after ${((Date.now() - tPg) / 1000).toFixed(1)}s:`, pg.ok ? "estimate shown" : "no estimate", "|", pg.text.replace(/\s+/g, " ").slice(0, 300));
+    if (!pg.ok && !/XP tayfı yok|no Gaia XP spectrum/.test(pg.text)) log("WARNING: Poltergeist estimate did not appear");
     await page.screenshot({ path: path.join(outDir, "2_gaia_card.png") });
     if (flags["readme-shots"]) await dumpShot(page, "readme_gaia", { full: true });
   } else {

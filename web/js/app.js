@@ -670,12 +670,13 @@
       </div>
 
       <div class="section">
-        <h3>${L("Madde tahmini", "Composition estimate")} <span class="tag polter">${L("Poltergeist · ön sürüm", "Poltergeist · preview")}</span></h3>
+        <h3>${L("Madde tahmini", "Composition estimate")} <span class="tag polter">${L("Poltergeist · model", "Poltergeist · model")}</span></h3>
+        <div id="pg-box"></div>
         ${comp}
         ${abundHtml}
-        ${lines ? `<p class="note" style="margin:10px 0 6px">${L(`${esc(d.info?.name || "")} bir yıldızın tayfında beklenen baskın çizgiler:`, `Dominant lines expected in the spectrum of ${esc(D.starKind(d.info))}:`)}</p><ul class="lines">${lines}</ul>` : ""}
-        <p class="note">${L("Çizgi listesi tayf sınıfından beklenen tipik imzalardır, bu yıldızın tayfından ölçülmedi. Poltergeist modeli bağlandığında burası gerçek tayf ölçümüyle dolacak.",
-    "These lines are the typical signatures expected from the spectral class; they were not measured in this star's spectrum. Once the Poltergeist model is connected, real spectral measurements will appear here.")}</p>
+        ${lines ? `<p class="note" style="margin:10px 0 6px">${L(`${esc(d.info?.name || "")} bir yıldızın tayfında beklenen baskın çizgiler:`, `Dominant lines expected in the spectrum of ${esc(D.starKind(d.info))}:`)}</p><ul class="lines">${lines}</ul>
+        <p class="note">${L("Çizgi listesi tayf sınıfından beklenen tipik imzalardır, bu yıldızın tayfından ölçülmedi.",
+    "These lines are the typical signatures expected from the spectral class; they were not measured in this star's spectrum.")}</p>` : ""}
       </div>
 
       ${s._origin === "gaia" ? "" : `<div class="section">
@@ -684,6 +685,7 @@
       </div>`}
     `;
     if ($("#btn-gaia")) $("#btn-gaia").onclick = () => loadGaia(s.ra, s.dec, 30, $("#gaia-live"), s);
+    poltergeistBox($("#pg-box"), s);
     draugrChat($("#draugr-chat"), s, d);
     body.dataset.gaia = s._origin === "gaia" ? String(s.gaia) : "";
     if (pending) body.insertAdjacentHTML("afterbegin", `<p class="note" id="gaia-detail-status">${L("Gaia DR3'ten bu yıldızın tüm ölçümleri getiriliyor…", "Fetching all of this star's measurements from Gaia DR3…")}</p>`);
@@ -695,6 +697,93 @@
    * gökyüzü yeni bir yere döndüyse (hızlı düğme, arama, karttaki bağlantı) sayfa başa kayar, dönüş ve
    * kartın başı birlikte görünür. Gökyüzüne dokunarak açılan kartta sayfa yerinde kalır.
    */
+  // -------------------------------------------------------------- Poltergeist
+  /**
+   * Kartın "Madde tahmini" bölümünün başı: yıldızın Gaia XP tayfı GAVO'dan alınır, Poltergeist tarayıcıda çalışır.
+   * Sonuç yıldızın "pg" alanına yazılır (Draugr kartı bunu okur). Tayfı olmayan yıldızlarda nedeni yazılır.
+   */
+  const pgSonuc = new Map();   // source_id → tahmin sonucu (aynı yıldızın kartı yeniden çizilince tekrar çalışmaz)
+  let pgToken = 0;
+  function poltergeistBox(box, s) {
+    if (!box || !window.LichPoltergeist) return;
+    const P = window.LichPoltergeist;
+    const token = ++pgToken;
+    const live = () => token === pgToken && box.isConnected;
+    const id = s.gaia ? String(s.gaia) : "";
+    if (!id) {
+      box.innerHTML = `<p class="note">${L("Bu yıldızın Gaia DR3 kimliği bilinmiyor; Poltergeist'in okuyacağı Gaia XP tayfı bulunamadı.",
+        "This star has no known Gaia DR3 identifier, so there is no Gaia XP spectrum for Poltergeist to read.")}</p>`;
+      return;
+    }
+    const goster = (r) => {
+      if (!live()) return;
+      if (r.durum !== "tamam") {
+        const g = s.g != null ? L(` Bu yıldızın G parlaklığı ${D.fmt(s.g, 1)} kadir.`, ` This star's G magnitude is ${D.fmt(s.g, 1)}.`) : "";
+        box.innerHTML = `<p class="note">${L("Bu yıldızın Gaia XP tayfı yok, bu yüzden Poltergeist tahmini yapılamadı. Gaia bu tayfı yalnızca yeterince parlak yıldızlar için yayımladı: G parlaklığı 17,6 kadirden küçük olan (sayı ne kadar küçükse yıldız o kadar parlak) yaklaşık 220 milyon yıldız. Çok parlak yıldızlarda da tayf çoğu zaman yok.",
+          "This star has no Gaia XP spectrum, so Poltergeist could not make an estimate. Gaia published this spectrum only for stars that are bright enough: about 220 million stars with a G magnitude below 17.6 (the smaller the number, the brighter the star). The very brightest stars often have none either.")}${g}</p>`;
+        return;
+      }
+      if (r.pg) s.pg = r.pg; else delete s.pg;
+      box.innerHTML = pgHtml(r);
+    };
+    if (pgSonuc.has(id)) { goster(pgSonuc.get(id)); return; }
+    box.innerHTML = `<p class="note pg-wait">${L("Poltergeist bu yıldızın Gaia XP tayfını okuyor… (tayf GAVO Data Center'dan geliyor, 5–20 sn sürebilir)",
+      "Poltergeist is reading this star's Gaia XP spectrum… (the spectrum comes from the GAVO Data Center; this can take 5–20 s)")}</p>`;
+    P.tahmin(id).then((r) => { pgSonuc.set(id, r); goster(r); }).catch((e) => {
+      if (!live()) return;
+      box.innerHTML = `<p class="note">${L("Poltergeist şu an çalıştırılamadı: ", "Poltergeist could not run right now: ")}${esc(e.message || e)}
+        <button class="btn" type="button" id="pg-retry" style="margin-left:6px">${L("Yeniden dene", "Try again")}</button></p>`;
+      const b = $("#pg-retry");
+      if (b) b.onclick = () => poltergeistBox(box, s);
+    });
+  }
+
+  /** Tahmin tablosu, element oranları ve küçük tayf çizimi. */
+  function pgHtml(r) {
+    const by = Object.fromEntries(r.tum.map((t) => [t.ad, t]));
+    const pm = (t, nd) => `${D.fmt(t.deger, nd)} <span class="pm">± ${D.fmt(t.hata, nd)}</span>`;
+    const rows = [
+      [L("Sıcaklık", "Temperature"), `${D.fmtInt(by.teff.deger)} K <span class="pm">± ${D.fmtInt(by.teff.hata)}</span>`],
+      [L("Yüzey çekimi", "Surface gravity"), `log g = ${pm(by.logg, 2)}`],
+      [L("Metal bolluğu", "Metallicity"), `[Fe/H] = ${pm(by.fe_h, 2)}`],
+    ];
+    const els = Object.keys(window.LichPoltergeist.PG_ELEMENT).map((e) => by[`${e}_fe`]).filter(Boolean);
+    const sym = (ad) => { const e = ad.slice(0, -3); return e[0].toUpperCase() + e.slice(1); };
+    const elHtml = els.map((t) => `<span class="pg-el" title="${L("Poltergeist tahmini", "Poltergeist estimate")}"><b>[${sym(t.ad)}/Fe]</b> ${D.fmt(t.deger, 2)} <i>± ${D.fmt(t.hata, 2)}</i></span>`).join("");
+    const uyari = r.aralikDisi ? `<p class="note warn">${L(`Bu yıldızın tayfı Poltergeist'in eğitildiği yıldızlarınkine benzemiyor (eğitim yıldızları ${D.fmtInt(window.LichPoltergeist.TEFF_ARALIK[0])}–${D.fmtInt(window.LichPoltergeist.TEFF_ARALIK[1])} K arası, tozla az kızarmış FGK yıldızları). Değerler güvenilir değil, bu yüzden Draugr'a verilmiyor.`,
+      `This star's spectrum does not look like those of the stars Poltergeist was trained on (FGK stars between ${D.fmtInt(window.LichPoltergeist.TEFF_ARALIK[0])} and ${D.fmtInt(window.LichPoltergeist.TEFF_ARALIK[1])} K with little dust reddening). The values are not reliable, so they are not passed to Draugr.`)}</p>` : "";
+    return `
+      ${uyari}
+      ${pgSpark(r)}
+      <dl class="facts pg-facts${r.aralikDisi ? " dim" : ""}">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}<span class="src">Poltergeist</span></dd>`).join("")}</dl>
+      <div class="pg-els${r.aralikDisi ? " dim" : ""}">${elHtml}</div>
+      <p class="note">${L("Bunlar ölçüm değil, Poltergeist'in bu yıldızın Gaia XP tayfından (400–800 nm) yaptığı tahminler; ± değerleri modelin bu yıldız için verdiği belirsizlik. Model GALAH DR4 yıldızlarıyla eğitildi; görmediği gök bölgelerinde Teff ≈ ±80 K, [Fe/H] ≈ ±0,1 dex isabetli. Toz kızartması güçlü olan uzak yıldızlarda sapabilir. Model tarayıcında çalışır.",
+    "These are not measurements but Poltergeist's estimates from this star's Gaia XP spectrum (400–800 nm); the ± values are the uncertainty the model gives for this star. The model was trained on GALAH DR4 stars; on sky regions it never saw it is accurate to about ±80 K in Teff and ±0.1 dex in [Fe/H]. It can be off for distant stars reddened by dust. The model runs in your browser.")}</p>`;
+  }
+
+  /** XP tayfının küçük çizimi (göreli akı, 400–800 nm). */
+  function pgSpark(r) {
+    const f = r.tayf.flux, wl = r.dalgaboyu, n = f.length;
+    const mx = Math.max(...f), W = 300, H = 56;
+    if (!(mx > 0)) return "";
+    const pts = f.map((v, i) => `${(i / (n - 1) * W).toFixed(1)},${(H - 4 - Math.max(0, v) / mx * (H - 8)).toFixed(1)}`).join(" ");
+    const grad = wl.map((w, i) => `<stop offset="${(i / (n - 1)).toFixed(3)}" stop-color="${wlColor(w)}"/>`).filter((_, i) => i % 4 === 0).join("");
+    return `<figure class="pg-spec"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${L("Gaia XP tayfı", "Gaia XP spectrum")}">
+      <defs><linearGradient id="pg-grad">${grad}</linearGradient></defs>
+      <polyline points="${pts}" fill="none" stroke="url(#pg-grad)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <figcaption><span>400 nm</span><span>${L("Gaia XP tayfı (göreli akı)", "Gaia XP spectrum (relative flux)")}</span><span>800 nm</span></figcaption></figure>`;
+  }
+  function wlColor(w) {
+    if (w < 440) return "#7a4dff";
+    if (w < 490) return "#3d7bff";
+    if (w < 510) return "#19c9d4";
+    if (w < 580) return "#7be36b";
+    if (w < 600) return "#ffe14d";
+    if (w < 645) return "#ff9a3d";
+    if (w < 700) return "#ff4f4f";
+    return "#a8323a";
+  }
+
   // -------------------------------------------------------------- Draugr sohbeti
   /**
    * Kartın "Draugr'a sor" bölümü. Model yalnızca kullanıcı "indir" dediğinde iner ve tarayıcıda saklanır;
@@ -707,14 +796,20 @@
     const M = window.LichDraugrLM;
     const token = ++draugrToken;
     const live = () => token === draugrToken && box.isConnected;
-    const kart = M.kartGirdisi(M.facts(s, d));
+    // Kart soru anında kurulur: Poltergeist tahmini ("pg") sohbet açıldıktan sonra gelebilir
+    const kartNow = () => M.kartGirdisi(M.facts(s, d));
     const gecmis = [];
     const ORNEK = EN ? ["How far away is it?", "How hot is it?", "What kind of star is it?", "Can I see it with the naked eye?"]
       : ["Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?", "Çıplak gözle görebilir miyim?"];
     // "Bu yıldızı anlat" türü istekler: kartın üstündeki şablon anlatım zaten bu (doğrulanmış, yalnızca ölçülen
     // değerler). Model çalıştırılmaz, şablon verilir; sohbet geçmişine de eğitimdeki gibi ilk tur olarak girer.
     const ANLAT = /^\W*(bu yıldızı (bana )?anlat|bana bu yıldızdan bahset|bu yıldızdan bahset|bu yıldız hakkında ne biliniyor|kartı özetle|anlat|tell me about (this|the) star|describe (this|the) star|what is known about (this|the) star|summari[sz]e the card|describe it|tell me about it)\W*$/i;
-    const sablon = () => D.narrate(s, d).map((h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n");
+    // Eğitimdeki gibi: anlatım + (varsa) bir satırda Poltergeist cümleleri (lm/sohbet_verisi.py kart_sohbetleri)
+    const sablon = () => {
+      const t = D.narrate(s, d).map((h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n");
+      const pg = s.pg && window.LichPoltergeist ? window.LichPoltergeist.cumleler(s.pg).map(([tr, en]) => (EN ? en : tr)).join(" ") : "";
+      return pg ? `${t}\n${pg}` : t;
+    };
 
     const chatUi = () => {
       box.innerHTML = `
@@ -750,7 +845,7 @@
         }
         const wait = add("a wait", M.yuklendi ? L("Düşünüyor…", "Thinking…") : L("Draugr hazırlanıyor…", "Getting Draugr ready…"));
         try {
-          const r = await M.cevapla(kart, q, gecmis, {
+          const r = await M.cevapla(kartNow(), q, gecmis, {
             iptal: () => !live(),
             siteDili: EN ? "en" : "tr",
             onDeneme: (i) => {

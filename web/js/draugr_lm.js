@@ -177,14 +177,18 @@
   }
 
   // ------------------------------------------------------------------ lm/denetim.py
-  const KIMYA = ["mh", "mh_s", "fem", "alpha", "ca", "si", "ti", "mg"];
+  // "feh" ve "<el>_fe": Poltergeist tahmini (kartta "pg" altında)
+  const KIMYA = ["mh", "mh_s", "fem", "alpha", "ca", "si", "ti", "mg", "feh",
+    ...["ni", "cr", "ti", "si", "mn", "ca", "v", "co", "sc", "mg", "na", "c", "cu", "k", "y", "n", "zn", "al", "ba", "o"].map((e) => `${e}_fe`)];
   const KONULAR = [
     ["takimyildiz", re("takımyıldızında|constellation [A-Z]"), ["con"]],
     ["kimya", re("\\[M/H\\]|\\[[A-Z][a-z]?/Fe\\]|metal|Kimyasal yapı|element oranları|Chemical make-up|element ratios"), KIMYA],
     ["evrim", re("FLAME|evrim modeli \\(|evolution model \\("), ["lumf", "mass", "age"]],
-    ["kutle", re("Güneş kütlesi|solar mass"), ["mass"]],
-    ["yas", re("milyar yıllık|billion years"), ["age"]],
-    ["yaricap", re("yarıçapı|radius"), ["rad"]],
+    ["kutle", re("Güneş kütlesi|solar mass"), ["mass", "kutle_milyar", "sfr"]],
+    ["yas", re("milyar yıllık bir yaş|age of about"), ["age"]],
+    ["yaricap", re("yarıçapı|radius"), ["rad", "yaricap_yaysn"]],
+    ["poltergeist", re("Poltergeist"), ["pg"]],
+    ["phobetor", re("Phobetor"), ["kaynak"]],
     ["hiz", re("yaklaşıyor|uzaklaşıyor|approaching us|moving away from us|km/s"), ["rv"]],
     ["es", re("RUWE|eşi olabilir|unseen companion"), ["ruwe"]],
     ["degisken", re("parlaklığında değişim|changes in this star's brightness"), ["var"]],
@@ -201,9 +205,16 @@
     [re("değişen yıldız işareti yok|does not flag it as a variable"), ["var"]],
     [re("takımyıldızı yazmıyor|does not give this star's constellation"), ["con"]],
     [re("eşe işaret eden bir bulgu yok|points to an unseen companion"), []],
+    [re("kartta Poltergeist tahmini yok|no Poltergeist estimate"), ["pg"]],
+    [re("kart bunu söylemiyor|the card doesn't say"), []],
+    [re("uzaklık tahmini yok|no distance estimate"), ["z"]],
+    [re("kütle tahmini yok|no mass estimate"), ["kutle_milyar"]],
   ];
-  const EN_K = new Set("the is its it you are about as in of and this than times star light years sun's looking gives card has no does not away rich".split(" "));
-  const TR_K = new Set("bu bir ve yok kartta yıldız yıldızın yaklaşık uzakta katı göre ne kaç mı mi mu mü kadar nasıl hangi var yıldızı neyden çift".split(" "));
+  const EN_K = new Set(("the is its it you are about as in of and this than times star light years sun's looking gives card has no does not away rich " +
+    "how what what's which why who do can much many far hot big old temperature distance size brightness colour color metallicity tell me hello hi " +
+    "hey good evening morning describe summarise give write recommend joke weather").split(" "));
+  const TR_K = new Set(("bu bir ve yok kartta yıldız yıldızın yaklaşık uzakta katı göre ne kaç mı mi mu mü kadar nasıl hangi var yıldızı neyden çift " +
+    "uzak uzaklığı sıcak sıcaklığı adı rengi boyutu anlat merhaba selam neden parlak parsek kelvin renk biçimi bunlar kesin").split(" "));
   const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/g;
   const TR_OZEL = /[ğışĞİŞ]/;
 
@@ -255,12 +266,18 @@
   const SELAM = re("^\\W*(merhaba|selam|selamlar|günaydın|iyi (akşamlar|günler|geceler)|nasılsın|naber|kimsin|sen kimsin|" +
     "hello|hi|hey|good (morning|evening)|how are you|who are you)\\b", "i");
   const YILDIZ = re(
-    "yıldız|kart|uzak|ışı|sıcak|derece|parla|kadir|büyük|yarıçap|kütle|ağır|yaş|metal|kimya|neyden|oluş|" +
-    "yaklaş|hız|\\beşi\\b|çift|değiş|takımyıldız|tayf|\\btürü?\\b|görebil|görün|görül|gökyüzü|çıplak göz|anlat|özetle|bahset|\\badı\\b|" +
-    "güneş|hangisi|nasıl bir|ne biliniyor|" +
-    "\\bstar|\\bcard|\\bfar\\b|distance|light|\\bhot|temperature|bright|magnitude|\\bbig|radius|mass|\\bold\\b|\\bage\\b|" +
-    "luminos|metal|made of|chemical|moving|velocity|companion|binary|variable|constellation|spectral|\\btype|" +
-    "\\bsee\\b|naked eye|\\bsky|tell me|describe|summar|called|\\bsun\\b|what kind|what is known", "i");
+    "yıldız|kart|uzak|ışı|sıcak|derece|kelvin|parla|kadir|büyük|boyut|yarıçap|kütle|ağır|yaş|metal|kimya|neyden|oluş|" +
+    "yaklaş|hız|\\beşi\\b|çift|değiş|takımyıldız|tayf|\\btürü?\\b|görebil|görün|görül|gökyüzü|çıplak göz|" +
+    "^\\W*anlat\\b|, anlat|(yıldızı|cismi|bunu|kartı) anlat|özetle|bahset|\\badı\\b|adını|isim|güneş|nasıl bir|" +
+    "ne biliniyor|^\\W*(bu|bu cisim) ne\\b|^\\W*ne bu\\b|içinde ne|parsek|rengi|" +
+    "gezegen|patla|renk|kırmızı|mavi|teleskop|gitmek|ulaş|kara delik|galaksi|kuasar|bulutsu|küme|sarmal|cisim|" +
+    "nesne|poltergeist|phobetor|çekim|log g|ölçüm|tahmin|kesin|biçim|şekl|sonunda ne|" +
+    "\\bstar|\\bcard|\\bfar\\b|distance|light|\\bhot|temperature|bright|magnitude|\\bbig|size|radius|mass|\\bold\\b|" +
+    "\\bage\\b|luminos|metal|made of|chemical|moving|velocity|companion|binary|variable|constellation|spectral|\\btype|" +
+    "\\bsee\\b|naked eye|visible|\\bsky|describe|summar|called|named|\\bname\\b|tell me about|tell me more|tell me what|" +
+    "\\bsun\\b|what kind|what is known|^\\W*what is this|what's in it|parsec|planet|explode|colou?r|telescope|" +
+    "\\blife\\b|black hole|galax|quasar|nebula|cluster|spiral|object|spectrum|gravity|estimate|measured|values|" +
+    "numbers|shape|look like|\\bform|get there|redshift|kırmızıya kay|travel|what will happen|become", "i");
 
   /** null: yıldız sorusu (model çalışır). Yoksa gösterilecek hazır cevap. */
   function konuDisi(soru, esitte = "tr") {
@@ -292,6 +309,8 @@
       lum_class_from_logg: d.lum && d.lum.logg ? true : undefined, mh: r(d.mh, 3), X: r(d.X, 3), Y: r(d.Y, 3), Z: r(d.Z, 3),
     };
     f.derived = Object.fromEntries(Object.entries(dv).filter(([, v]) => v !== undefined));
+    // Poltergeist tahmini (web/js/poltergeist.js; Draugr lm/tahmin_kartlari.py ile aynı biçim), eğitimdeki gibi en sonda
+    if (s.pg) f.pg = { ...s.pg };
     return f;
   }
 
