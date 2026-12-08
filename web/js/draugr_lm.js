@@ -23,7 +23,7 @@
   const CACHE = "lichspec-draugr-v1"; // model değişince sürüm artırılır, eski kopya kullanılmaz
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
-  const BLOK = 1024, YENI = 200, DENEME = 4, TOP_K = 40;
+  const BLOK = 1024, YENI = 600, DENEME = 4, TOP_K = 40;
   const KATMAN = 8, BAS = 8, BAS_BOYU = 64;
 
   // ------------------------------------------------------------------ Python düzenli ifade yardımcıları
