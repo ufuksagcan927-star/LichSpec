@@ -23,7 +23,7 @@
   const CACHE = "lichspec-draugr-v1"; // model değişince sürüm artırılır, eski kopya kullanılmaz
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
-  const BLOK = 1024, YENI = 600, DENEME = 4, TOP_K = 40;
+  const YENI = 500, DENEME = 4, TOP_K = 40;
   const KATMAN = 8, BAS = 8, BAS_BOYU = 64;
 
   // ------------------------------------------------------------------ Python düzenli ifade yardımcıları
@@ -500,9 +500,11 @@
         getir(MODEL_URL, onProgress, "Draugr modeli"),
         getir(VOCAB_URL, null, "Draugr sözlüğü"),
       ]);
-      const sp = new Parcalayici(JSON.parse(new TextDecoder().decode(sozluk)));
+      const sozlukJson = JSON.parse(new TextDecoder().decode(sozluk));
+      const sp = new Parcalayici(sozlukJson);
       const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-      return { ort, sp, session, son: sp.ozel.find(([p]) => p === SON)[1] };
+      // Bağlam uzunluğu modelle gelir (onnx_aktar.py sözlüğe yazar); eski sözlükte yoksa 1024.
+      return { ort, sp, session, blok: sozlukJson.blok || 1024, son: sp.ozel.find(([p]) => p === SON)[1] };
     })();
     hazir.catch(() => { hazir = null; });
     return hazir;
@@ -562,8 +564,8 @@
     const f = JSON.parse(kart);
     let g = gecmis.slice();
     let ids = onek(m.sp, kart, g, soru);
-    while (ids.length + YENI > BLOK && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
-    if (ids.length + YENI > BLOK) ids = ids.slice(ids.length + YENI - BLOK);
+    while (ids.length + YENI > m.blok && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
+    if (ids.length + YENI > m.blok) ids = ids.slice(ids.length + YENI - m.blok);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
       const c = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
