@@ -258,6 +258,20 @@
       for (const [ad, p, gerek] of KONULAR) if (p.test(cumle) && !var_(gerek)) s.push(`kartta olmayan konu: ${ad}`);
     }
     for (const [p, gerek] of YOKLAR) if (p.test(cevap) && var_(gerek)) s.push("kartta olan bir şeye 'yok' dedi");
+    return s.concat(elementSorunlari(cevap));
+  }
+
+  // lm/denetim.py element_sorunlari: element özetinde ad, yön ve "belirgin fark" eşiği kartla uyuşmalı
+  const ELEMENT_YON = /(\p{L}+) \((Güneş'tekinden fazla|Güneş'tekinden az|more than in the Sun|less than in the Sun), \[([A-Z][a-z]?)\/Fe\] = (-?\d+[.,]\d+)/gu;
+  function elementSorunlari(cevap) {
+    const s = [];
+    for (const [, ad, yon, e, ham] of cevap.matchAll(ELEMENT_YON)) {
+      const v = parseFloat(ham.replace(",", "."));
+      const fazla = yon === "Güneş'tekinden fazla" || yon === "more than in the Sun";
+      if (K.ELEMENT[e] && !K.ELEMENT[e].includes(ad.toLocaleLowerCase("tr"))) s.push("element adı yanlış");
+      if ((fazla && v <= 0) || (!fazla && v >= 0)) s.push("element yönü yanlış");
+      if (Math.abs(v) < K.ELEMENT_ESIK) s.push("belirgin olmayan farkı belirgin dedi");
+    }
     return s;
   }
 
