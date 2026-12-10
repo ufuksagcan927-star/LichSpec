@@ -811,8 +811,8 @@
     const downloadUi = () => {
       box.innerHTML = `
         <button class="btn primary" type="button" id="dr-get">${L(`Draugr'u indir (${M.BOYUT_MB} MB)`, `Download Draugr (${M.BOYUT_MB} MB)`)}</button>
-        <p class="note">${L("Draugr, bu kart hakkındaki sorularını kartın ölçümleriyle cevaplayan küçük bir dil modeli (42 milyon parametre). Yalnızca bir kez iner, sonra tarayıcında saklanır; tamamen tarayıcında çalışır.",
-    `Draugr is a small language model (42 million parameters) that answers your questions about this ${nesne} from the card's measurements. It downloads once and is then kept in your browser; it runs entirely in your browser.`)}</p>`;
+        <p class="note">${L("Draugr, bu kart hakkındaki sorularını kartın ölçümleriyle cevaplayan küçük bir dil modeli (42 milyon parametre). Yalnızca bir kez iner, sonra tarayıcında saklanır. Model kendi bilgisayarında (ya da telefonunda) çalışır; soruların hiçbir sunucuya gönderilmez.",
+    `Draugr is a small language model (42 million parameters) that answers your questions about this ${nesne} from the card's measurements. It downloads once and is then kept in your browser. The model runs on your own computer (or phone); your questions are not sent to any server.`)}</p>`;
       const btn = box.querySelector("#dr-get");
       btn.onclick = async () => {
         btn.disabled = true;
@@ -1272,6 +1272,19 @@
 
   // -------------------------------------------------------------- fotoğraf yükleme
   function initUpload() {
+    // Phobetor modeli ilk kez inmeden önce açık penceredeki durum satırında onay iste (boyutuyla).
+    LichPhobetor.onay = (url, mb) => new Promise((resolve) => {
+      const yer = document.querySelector("dialog[open] .upload-status");
+      if (!yer) { resolve(true); return; }
+      const boyut = mb ? ` (${mb} MB)` : "";
+      yer.hidden = false;
+      yer.className = "upload-status";
+      yer.innerHTML = `<p>${L(`Bu tarama için Phobetor modelinin tarayıcına inmesi gerekiyor${boyut}. Yalnızca ilk seferde iner, sonra tarayıcında saklanır. Model kendi bilgisayarında (ya da telefonunda) çalışır; görüntü hiçbir sunucuya gönderilmez.`,
+        `This scan needs the Phobetor model to be downloaded to your browser${boyut}. It downloads only the first time and is then kept in your browser. The model runs on your own computer (or phone); the image is not sent to any server.`)}</p>
+        <div class="solve-actions"><button class="btn primary" type="button" data-onay="1">${L(`İndir${boyut}`, `Download${boyut}`)}</button>
+        <button class="btn" type="button" data-onay="0">${L("Vazgeç", "Cancel")}</button></div>`;
+      yer.querySelectorAll("[data-onay]").forEach((b) => b.onclick = () => resolve(b.dataset.onay === "1"));
+    });
     const dlg = $("#upload-dialog"), drop = $("#drop"), file = $("#file"), status = $("#upload-status");
     $("#btn-upload").onclick = () => dlg.showModal();
     ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
