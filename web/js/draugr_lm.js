@@ -261,6 +261,41 @@
     return s.concat(elementSorunlari(cevap));
   }
 
+  // lm/denetim.py ozet_duzelt: model "hangi element belirgin farklı" karşılaştırmasını güvenilir yapamıyor; cevaptaki
+  // Poltergeist element özeti karttaki değerlerden kuralla yeniden yazılır (sayılar yine karttan).
+  const OZET_TR = /(?:çoğu Güneş'teki oranda; en belirgin fark \p{L}+ \([^)]*\)(?: ve \p{L}+ \([^)]*\))*|hepsinin oranı Güneş'tekine çok yakın)/gu;
+  const OZET_EN = /(?:most are in the Sun's proportions; the clearest difference is \p{L}+ \([^)]*\)(?: and \p{L}+ \([^)]*\))*|all of them are in proportions very close to the Sun's)/gu;
+  const sayi2 = (x, d) => (d === 0 ? x.toFixed(2).replace(".", ",") : x.toFixed(2));
+  function elementOzetMetni(pg, d) {
+    const els = Object.keys(pg).filter((k) => k.endsWith("_fe") && k !== "feh").map((k) => k.slice(0, -3));
+    if (els.length < 5) return null;
+    const oran = [];
+    for (const x of els) {
+      const sem = x[0].toUpperCase() + x.slice(1);
+      if (!K.ELEMENT[sem]) continue;
+      const v = pg[`${x}_fe`];
+      const e = pg[`${x}_fe_e`];
+      oran.push([sem, v, `[${sem}/Fe] = ${sayi2(v, d)}` + (e != null ? ` ± ${sayi2(e, d)}` : "")]);
+    }
+    const farkli = oran.filter((o) => Math.abs(o[1]) >= K.ELEMENT_ESIK).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2);
+    if (!farkli.length) return d === 0 ? "hepsinin oranı Güneş'tekine çok yakın" : "all of them are in proportions very close to the Sun's";
+    const parca = farkli.map(([e, v, ham]) => {
+      const yon = d === 0 ? (v > 0 ? "Güneş'tekinden fazla" : "Güneş'tekinden az") : (v > 0 ? "more than in the Sun" : "less than in the Sun");
+      return `${K.ELEMENT[e][d]} (${yon}, ${ham})`;
+    });
+    return d === 0 ? `çoğu Güneş'teki oranda; en belirgin fark ${parca.join(" ve ")}`
+      : `most are in the Sun's proportions; the clearest difference is ${parca.join(" and ")}`;
+  }
+  function ozetDuzelt(cevap, facts) {
+    const pg = facts && facts.pg;
+    if (!cevap || !pg) return cevap;
+    [[0, OZET_TR], [1, OZET_EN]].forEach(([d, r]) => {
+      const dogru = elementOzetMetni(pg, d);
+      if (dogru) cevap = cevap.replace(r, () => dogru);
+    });
+    return cevap;
+  }
+
   // lm/denetim.py element_sorunlari: element özetinde ad, yön ve "belirgin fark" eşiği kartla uyuşmalı
   const ELEMENT_YON = /(\p{L}+) \((Güneş'tekinden fazla|Güneş'tekinden az|more than in the Sun|less than in the Sun), \[([A-Z][a-z]?)\/Fe\] = (-?\d+[.,]\d+)/gu;
   function elementSorunlari(cevap) {
@@ -582,7 +617,7 @@
     if (ids.length + YENI > m.blok) ids = ids.slice(ids.length + YENI - m.blok);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
-      const c = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
+      const c = ozetDuzelt(await uret(m, ids, i === 0 ? 0 : 0.7, iptal), f);
       if (iptal && iptal()) return null;
       if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length) return { cevap: c, dogrulandi: true, deneme: i + 1 };
     }
@@ -593,7 +628,7 @@
   }
 
   global.LichDraugrLM = {
-    yukle, indirildi, cevapla, facts, ekAlanlar, kart, derinKart, gezegenDizini, kartGirdisi, konuDisi, checkNumbers, sorunlar, dil, Parcalayici,
+    yukle, indirildi, cevapla, facts, ekAlanlar, kart, derinKart, gezegenDizini, kartGirdisi, konuDisi, checkNumbers, sorunlar, ozetDuzelt, dil, Parcalayici,
     MODEL_URL, BOYUT_MB, get yuklendi() { return !!hazir; },
   };
 })(typeof window !== "undefined" ? window : globalThis);
