@@ -188,8 +188,9 @@
       for (const v of cands) {
         if (adParcasi && v < 10 && v === Math.trunc(v)) ok = true;
         // yazılan basamak sayısına göre yuvarlama payı: "22" → ±0,5, "0,45" → ±0,005
-        const m = tok.match(/[.,](\d{1,2})$/);
-        const dec = m && !/\d[.,]\d{3}$/.test(tok) ? m[1].length : 0;
+        const m = tok.match(/[.,](\d+)$/);
+        const binlik = /\d[.,]\d{3}$/.test(tok) && !/^[-−]?0[.,]\d+$/.test(tok);
+        const dec = m && !binlik ? m[1].length : 0;
         const aday = dec === 0 && Math.abs(v) < 10 ? known : hepsi;
         for (const k of aday) {
           const tol = Math.max((0.5 * 10 ** -dec) / (yuzde ? 100 : 1), Math.abs(k) * 0.006) * 1.001;
@@ -319,6 +320,40 @@
 
   /** null: kartla ilgili soru (model çalışır). Yoksa gösterilecek hazır cevap. gecmis: bu kartla önceden konuşuldu mu
    *  ("Neden?", "Bu çok mu?" gibi ara sorular ancak o zaman kartla ilgili sayılır). lm/denetim.py konu_disi. */
+  // ---- Konu uyumu ve eğitimdeki soru biçimi (lm/denetim.py soru_konusu, konu_sorunlari, kanonik_soru)
+  // "uzaklığını söyle" gibi eğitimde görülmemiş biçimlerde model konuyu karıştırabiliyor: soru tek bir konuyu
+  // açıkça soruyorsa modele o konunun eğitimdeki sorusu gider, cevabın da o konuda olması denetlenir.
+  const SORU_KONU = K.SORU_KONU.map(([k, p]) => [k, re(p, "i")]);
+  const CEVAP_KONU = Object.entries(K.CEVAP_KONU).map(([k, p]) => [k, re(p)]);
+  const CEVAP_KONU_ADI = new Set(Object.keys(K.CEVAP_KONU));
+
+  /** Sorunun tek konusu (kuralla), açık değilse null. "anlat" önceliklidir. */
+  function soruKonusu(soru) {
+    const s = katla(soru.replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase());
+    const bulunan = SORU_KONU.filter(([, r]) => r.test(s)).map(([k]) => k);
+    if (bulunan.includes("anlat")) return "anlat";
+    return bulunan.length === 1 ? bulunan[0] : null;
+  }
+
+  const cevapKonulari = (cevap) => new Set(CEVAP_KONU.filter(([, r]) => r.test(cevap)).map(([k]) => k));
+
+  /** Soru tek bir konuyu soruyorsa: cevapta o konu olmalı, en çok iki başka konuya taşabilir. */
+  function konuSorunlari(cevap, soru) {
+    const k = soruKonusu(soru);
+    if (!CEVAP_KONU_ADI.has(k)) return [];
+    const v = cevapKonulari(cevap), s = [];
+    if (!v.has(k)) s.push(`soru ${k}, cevap başka konuda`);
+    if ([...v].filter((x) => x !== k).length >= 3) s.push(`soru ${k}, cevap kartın tamamını anlatıyor`);
+    return s;
+  }
+
+  /** Modele gidecek soru: konusu açık ve yıldız kartıysa eğitimdeki biçim, yoksa sorunun kendisi. */
+  function kanonikSoru(soru, esitte = "tr", yildiz = true) {
+    const k = soruKonusu(soru);
+    if (!yildiz || !K.KANONIK[k]) return soru;
+    return K.KANONIK[k][dil(soru, esitte) === "tr" ? 0 : 1];
+  }
+
   function konuDisi(soru, esitte = "tr", gecmis = false) {
     const d = dil(soru, esitte);
     // Python'un re.I'si "I"yı "ı" ile de eşler; JavaScript'te Türkçe küçük harfe çevrilmiş hali de denenir
@@ -618,15 +653,18 @@
     if (hazirCevap) return { cevap: hazirCevap, dogrulandi: true, deneme: 0 };
     const m = await yukle();
     const f = JSON.parse(kart);
+    // yıldız kartı (gök cismi ya da Phobetor kartı değil): konusu açık soru eğitimdeki biçimiyle sorulur
+    const yildiz = !("kind" in f) && !("kaynak" in f);
+    const mq = kanonikSoru(soru, siteDili, yildiz);
     let g = gecmis.slice();
-    let ids = onek(m.sp, kart, g, soru);
-    while (ids.length + YENI > m.blok && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
+    let ids = onek(m.sp, kart, g, mq);
+    while (ids.length + YENI > m.blok && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, mq); }
     if (ids.length + YENI > m.blok) ids = ids.slice(ids.length + YENI - m.blok);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
       const c = ozetDuzelt(await uret(m, ids, i === 0 ? 0 : 0.7, iptal), f);
       if (iptal && iptal()) return null;
-      if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length) return { cevap: c, dogrulandi: true, deneme: i + 1 };
+      if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length && !(yildiz && konuSorunlari(c, soru).length)) return { cevap: c, dogrulandi: true, deneme: i + 1 };
     }
     return {
       cevap: dil(soru, siteDili) === "tr" ? "Bu soruya kartla doğrulanmış bir cevap üretemedim." : "I couldn't produce an answer that the card supports.",
@@ -636,6 +674,7 @@
 
   global.LichDraugrLM = {
     yukle, indirildi, cevapla, facts, ekAlanlar, kart, derinKart, gezegenDizini, kartGirdisi, konuDisi, checkNumbers, sorunlar, ozetDuzelt, dil, Parcalayici,
+    soruKonusu, konuSorunlari, kanonikSoru,
     MODEL_URL, BOYUT_MB, get yuklendi() { return !!hazir; },
   };
 })(typeof window !== "undefined" ? window : globalThis);
