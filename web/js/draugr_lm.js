@@ -20,7 +20,7 @@
   const VOCAB_URL = "models/draugr_sozluk.json";
   const GEZEGEN_URL = "data/gezegenler.json";
   const DERIN_URL = "data/draugr_derin.json";
-  const CACHE = "lichspec-draugr-v1"; // model değişince sürüm artırılır, eski kopya kullanılmaz
+  const CACHE = "lichspec-draugr-v3"; // model değişince sürüm artırılır, eski kopya kullanılmaz (sohbet_v3: 1536 bağlam)
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
   const YENI = 500, DENEME = 4, TOP_K = 40;
@@ -498,9 +498,16 @@
   }
 
   // ------------------------------------------------------------------ indirme ve önbellek
+  /** Eski model sürümlerinin önbelleğini sil: kullanıcının diskinde iki model birden durmasın. */
+  async function eskiOnbellekleriSil() {
+    try {
+      for (const ad of await caches.keys()) if (ad.startsWith("lichspec-draugr-") && ad !== CACHE) await caches.delete(ad);
+    } catch (e) { /* önbellek yoksa önemsiz */ }
+  }
   async function getir(url, onProgress, etiket) {
     let cache = null;
     try { cache = await caches.open(CACHE); } catch (e) { cache = null; }
+    eskiOnbellekleriSil();
     if (cache) {
       const hit = await cache.match(url);
       if (hit) return new Uint8Array(await hit.arrayBuffer());
