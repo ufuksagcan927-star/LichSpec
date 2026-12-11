@@ -18,12 +18,10 @@
 
   const MODEL_URL = "models/draugr.onnx";
   const VOCAB_URL = "models/draugr_sozluk.json";
-  const CACHE = "lichspec-draugr-v2"; // model değişince sürüm artırılır, eski kopya kullanılmaz
+  const CACHE = "lichspec-draugr-v1"; // model değişince sürüm artırılır, eski kopya kullanılmaz
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
-  // YENI: cevap sınırı (Draugr lm/sohbet.py ile aynı, 900 parça; 20 elementli Poltergeist satırı 200'de kesiliyordu).
-  // YEDEK: geçmiş kısaltılırken cevaba bırakılan en az yer (kart hiç kısaltılmaz).
-  const BLOK = 1024, YENI = 900, YEDEK = 320, DENEME = 4, TOP_K = 40;
+  const BLOK = 1024, YENI = 200, DENEME = 4, TOP_K = 40;
   const KATMAN = 8, BAS = 8, BAS_BOYU = 64;
 
   // ------------------------------------------------------------------ Python düzenli ifade yardımcıları
@@ -457,20 +455,13 @@
   // session.run çözülürken olay döngüsüne dönülmüyor: her parçadan sonra sayfaya nefes aldır (tıklama, çizim)
   const nefes = () => new Promise((res) => { const c = new MessageChannel(); c.port1.onmessage = () => res(); c.port2.postMessage(0); });
 
-  /**
-   * Cevap üret. Döner: { metin, bitti } — bitti: <|son|> geldi mi. Sınıra (900 parça) ya da bağlamın sonuna
-   * (1024) <|son|> gelmeden varan cevap yarımdır. Python (model.uret) bağlam dolunca kayan pencereyle sürdürür;
-   * tarayıcıda bu her parça için tam geçiş demek (dakikalar) ve kart pencereden düşer, bu yüzden burada durulur.
-   * Site "bu yıldızı anlat" isteğine zaten modeli değil kartın şablonunu verir; öbür cevaplar bağlama sığıyor.
-   */
   async function uret(m, ids, sicaklik, iptal) {
     const { ort, session, sp, son } = m;
     let k = new ort.Tensor("float32", new Float32Array(0), [KATMAN, 1, BAS, 0, BAS_BOYU]);
     let v = k;
     let girdi = ids;
     const out = [];
-    const sinir = Math.min(YENI, BLOK - ids.length);
-    for (let n = 0; n < sinir; n++) {
+    for (let n = 0; n < YENI; n++) {
       await nefes();
       if (iptal && iptal()) break;
       const sonuc = await session.run({
@@ -479,11 +470,11 @@
       });
       k = sonuc.k; v = sonuc.v;
       const t = ornekle(sonuc.logit.data, sicaklik);
-      if (t === son) return { metin: sp.decode(out).trim(), bitti: true };
+      if (t === son) break;
       out.push(t);
       girdi = [t];
     }
-    return { metin: sp.decode(out).trim(), bitti: false, sigmadi: sinir < YENI && out.length >= sinir };
+    return sp.decode(out).trim();
   }
 
   /**
@@ -498,15 +489,13 @@
     const f = JSON.parse(kart);
     let g = gecmis.slice();
     let ids = onek(m.sp, kart, g, soru);
-    // Kart hep kalır; yer açmak için önce eski sohbet turları atılır
-    while (ids.length + YEDEK > BLOK && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
+    while (ids.length + YENI > BLOK && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
+    if (ids.length + YENI > BLOK) ids = ids.slice(ids.length + YENI - BLOK);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
-      const { metin: c, bitti, sigmadi } = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
+      const c = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
       if (iptal && iptal()) return null;
-      if (sigmadi) break;   // cevap bağlama sığmadı: yeniden denemek de sığmaz, boşuna beklenmez
-      // <|son|>'a ulaşmadan kesilen cevap yarımdır ("Polter…" gibi): denetimden geçse de gösterilmez
-      if (bitti && c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length) return { cevap: c, dogrulandi: true, deneme: i + 1 };
+      if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length) return { cevap: c, dogrulandi: true, deneme: i + 1 };
     }
     return {
       cevap: dil(soru, siteDili) === "tr" ? "Bu soruya kartla doğrulanmış bir cevap üretemedim." : "I couldn't produce an answer that the card supports.",
