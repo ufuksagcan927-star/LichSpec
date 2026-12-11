@@ -39,7 +39,20 @@
     });
   }
 
+  // Model ilk kez inmeden önce kullanıcıdan onay (Draugr'daki "indir" düğmesi gibi). Site arayüzü LichPhobetor.onay'ı
+  // kendi düğmeleriyle değiştirir; onaylanan model bir daha sorulmaz.
+  const MODEL_MB = { "models/phobetor_euclid.onnx": 9, "models/phobetor_genis.onnx": 17 };
+  const ONAY_ANAHTAR = "lichspec-model-onay:";
+  function onaylandi(url) { try { return localStorage.getItem(ONAY_ANAHTAR + url) === "1"; } catch (e) { return false; } }
+  async function onayAl(url) {
+    if (onaylandi(url) || typeof global.LichPhobetor.onay !== "function") return;
+    const tamam = await global.LichPhobetor.onay(url, MODEL_MB[url] || null);
+    if (!tamam) throw new Error(L("İndirme iptal edildi: Phobetor modeli olmadan bu görüntü taranamaz.", "Download cancelled: this image cannot be scanned without the Phobetor model."));
+    try { localStorage.setItem(ONAY_ANAHTAR + url, "1"); } catch (e) { /* özel gezinti: her seferinde sorulur */ }
+  }
+
   async function fetchModel(url, onStatus) {
+    await onayAl(url);
     const r = await fetch(url);
     if (!r.ok) throw new Error(`Phobetor modeli indirilemedi (HTTP ${r.status}).`);
     const total = +(r.headers.get("content-length") || 0);
@@ -501,6 +514,7 @@
 
   global.LichPhobetor = {
     init, detect, loadImage, readExif, openModel, runtime,
+    onay: null,   // (url, mb) => Promise<boolean>: site arayüzü atar
     get backend() { return backend; },
     THRESHOLD, ORT_VERSION,
   };

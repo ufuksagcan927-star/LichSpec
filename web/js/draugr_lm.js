@@ -18,10 +18,14 @@
 
   const MODEL_URL = "models/draugr.onnx";
   const VOCAB_URL = "models/draugr_sozluk.json";
-  const CACHE = "lichspec-draugr-v1"; // model değişince sürüm artırılır, eski kopya kullanılmaz
+  const GEZEGEN_URL = "data/gezegenler.json";
+  const DERIN_URL = "data/draugr_derin.json";
+  const CACHE = "lichspec-draugr-v3"; // model değişince sürüm artırılır, eski kopya kullanılmaz (sohbet_v3: 1536 bağlam)
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
-  const BLOK = 1024, YENI = 200, DENEME = 4, TOP_K = 40;
+  // YENI: soruya ayrılan en az yer (geçmiş bunu bırakacak kadar kısaltılır); SINIR: cevap en çok bu kadar parça,
+  // bağlam dolarsa daha az. <|son|> gelmeden kesilen cevap yarımdır, yeniden üretilir (Draugr lm/sohbet.py, #15).
+  const YENI = 500, SINIR = 900, DENEME = 4, TOP_K = 40;
   const KATMAN = 8, BAS = 8, BAS_BOYU = 64;
 
   // ------------------------------------------------------------------ Python düzenli ifade yardımcıları
@@ -107,10 +111,17 @@
   }
 
   // ------------------------------------------------------------------ data/verify.py
+  // Kalıplar ve SABIT metni draugr_kurallar.js'ten gelir (Draugr reposu lm/site_kurallari.py üretir).
+  const K = global.DraugrKurallar;
   const NUM = /[-−]?\d{1,3}(?:[.,]\d{3})+(?!\d)(?:[.,]\d+)?|[-−]?\d+(?:[.,]\d+)?/g;
+  const OLCEKLER = { bin: 1e3, thousand: 1e3, milyon: 1e6, million: 1e6, milyar: 1e9, billion: 1e9, trilyon: 1e12, trillion: 1e12 };
+  const OLCEK = re("^\\s+(bin|thousand|milyon|million|milyar|billion|trilyon|trillion)\\b", "i");
+  const UST = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-", "⁺": "+" };
+  const BILIMSEL = /([-−]?\d+(?:[.,]\d+)?)\s*[×x]\s*10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g;
 
   function parseNum(tok) {
     const t = tok.replace(/−/g, "-");
+    if (/^-?0[.,]\d+$/.test(t)) return [parseFloat(t.replace(",", "."))]; // 0,015: baştaki 0 binlik olamaz
     if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t)) return [parseFloat(t.replace(/\./g, "").replace(",", "."))];
     if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(t)) return [parseFloat(t.replace(/,/g, ""))];
     if (t.includes(",")) return [parseFloat(t.replace(/,/g, ".")), parseFloat(t.replace(/,/g, ""))];
@@ -118,14 +129,24 @@
     return [parseFloat(t)];
   }
 
+  /** [[yazılış, olası değerler, başladığı yer]]: data/verify.py numbers(konum=True) ile aynı. */
   function numbers(text) {
-    const out = [];
+    const out = [], dolu = [];
+    for (const m of text.matchAll(BILIMSEL)) { // "8,8 × 10⁻⁴"
+      const us = +[...m[2]].map((c) => UST[c]).join("");
+      out.push([m[0], [parseFloat(m[1].replace(/−/g, "-").replace(",", ".")) * 10 ** us], m.index]);
+      dolu.push([m.index, m.index + m[0].length]);
+    }
     for (const m of text.matchAll(NUM)) {
+      if (dolu.some(([a, b]) => a <= m.index && m.index < b)) continue;
       let vals = parseNum(m[0]);
       if (vals.some((v) => !isFinite(v))) continue;
       const a = m.index, e = a + m[0].length;
       // "%46" / "46%" yalnızca oran olarak (0,46) okunur: "~%5" çıplak 5 gibi sayılmaz (Draugr #9)
       if ((text.slice(Math.max(0, a - 2), a) + text.slice(e, e + 2)).includes("%")) vals = vals.map((x) => x / 100);
+      // "2,51 milyon", "162 bin": ölçek sözcüğüyle çarpılmış değer de aday; yalın değer de kalır
+      const o = text.slice(e).match(OLCEK);
+      if (o) vals = vals.concat(vals.map((x) => x * OLCEKLER[o[1].toLowerCase()]));
       out.push([m[0], vals, a]);
     }
     return out;
@@ -144,15 +165,22 @@
     }
   }
 
-  /** Metinde olup kartta olmayan sayılar (boş = geçti). data/verify.py check_numbers ile aynı. */
-  function checkNumbers(text, facts) {
-    const known = new Set(walk(facts));
+  /** Metinde olup kartta ya da şablon sabitlerinde (SABIT) olmayan sayılar (boş = geçti). verify.py check_numbers. */
+  function checkNumbers(text, facts, template = K.SABIT) {
+    const known = new Set([...walk(facts), ...walk(template)]);
     // Eksi işaretli değerler işaretsiz yazılabilir; ancak ondalıksız küçük bir sayı ("5 kat") mutlak kadir
     // -5,1 gibi bir değerle işaretsiz eşleşmez.
     const isaretsiz = new Set([...known].filter((v) => v < 0).map((v) => Math.abs(v)));
     const hepsi = new Set([...known, ...isaretsiz]);
     const bad = [];
     for (const [tok, cands, bas] of numbers(text)) {
+      const b = tok.match(/^([-−]?\d+(?:[.,]\d+)?)\s*[×x]\s*10[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/);
+      if (b) { // bilimsel yazım: payı mantisin son basamağından
+        const md = b[1].match(/[.,](\d+)$/);
+        const tol = (Math.abs(cands[0]) * 0.5 * 10 ** -(md ? md[1].length : 0)) / Math.abs(parseFloat(b[1].replace(/−/g, "-").replace(",", ".")));
+        if (![...hepsi].some((k) => Math.abs(cands[0] - k) <= Math.max(tol, Math.abs(k) * 0.006) * 1.001)) bad.push(tok);
+        continue;
+      }
       let ok = false;
       // Ad parçası olan küçük sayılar ("Gaia DR3", "M2") serbest. Tek başına duran küçük sayılar
       // ("~%5", "3 kat", "0.00") ölçüm gibi okunur, kartta olmalıdır (Draugr #8).
@@ -162,8 +190,9 @@
       for (const v of cands) {
         if (adParcasi && v < 10 && v === Math.trunc(v)) ok = true;
         // yazılan basamak sayısına göre yuvarlama payı: "22" → ±0,5, "0,45" → ±0,005
-        const m = tok.match(/[.,](\d{1,2})$/);
-        const dec = m && !/\d[.,]\d{3}$/.test(tok) ? m[1].length : 0;
+        const m = tok.match(/[.,](\d+)$/);
+        const binlik = /\d[.,]\d{3}$/.test(tok) && !/^[-−]?0[.,]\d+$/.test(tok);
+        const dec = m && !binlik ? m[1].length : 0;
         const aday = dec === 0 && Math.abs(v) < 10 ? known : hepsi;
         for (const k of aday) {
           const tol = Math.max((0.5 * 10 ** -dec) / (yuzde ? 100 : 1), Math.abs(k) * 0.006) * 1.001;
@@ -177,35 +206,18 @@
   }
 
   // ------------------------------------------------------------------ lm/denetim.py
-  const KIMYA = ["mh", "mh_s", "fem", "alpha", "ca", "si", "ti", "mg"];
-  const KONULAR = [
-    ["takimyildiz", re("takımyıldızında|constellation [A-Z]"), ["con"]],
-    ["kimya", re("\\[M/H\\]|\\[[A-Z][a-z]?/Fe\\]|metal|Kimyasal yapı|element oranları|Chemical make-up|element ratios"), KIMYA],
-    ["evrim", re("FLAME|evrim modeli \\(|evolution model \\("), ["lumf", "mass", "age"]],
-    ["kutle", re("Güneş kütlesi|solar mass"), ["mass"]],
-    ["yas", re("milyar yıllık|billion years"), ["age"]],
-    ["yaricap", re("yarıçapı|radius"), ["rad"]],
-    ["hiz", re("yaklaşıyor|uzaklaşıyor|approaching us|moving away from us|km/s"), ["rv"]],
-    ["es", re("RUWE|eşi olabilir|unseen companion"), ["ruwe"]],
-    ["degisken", re("parlaklığında değişim|changes in this star's brightness"), ["var"]],
-    ["uzaklik", re("ışık yılı|light years?\\b|parsek|parsecs?\\b"), ["dist_ly", "dist_pc"]],
-  ];
-  const YOKLAR = [
-    [re("güvenilir bir uzaklık ölçümü yok|no reliable distance"), ["dist_ly", "dist_pc"]],
-    [re("ölçülmüş bir yüzey sıcaklığı yok|no measured surface temperature"), ["teff"]],
-    [re("yarıçapı için bir ölçüm yok|has no radius"), ["rad"]],
-    [re("kütle değeri yok|gives no mass"), ["mass"]],
-    [re("yıldızın yaşı yok|gives no age"), ["age"]],
-    [re("kimyasal yapıya dair bir ölçüm yok|no measurement of its chemical"), KIMYA],
-    [re("dikine hız ölçümü yok|no radial velocity"), ["rv"]],
-    [re("değişen yıldız işareti yok|does not flag it as a variable"), ["var"]],
-    [re("takımyıldızı yazmıyor|does not give this star's constellation"), ["con"]],
-    [re("eşe işaret eden bir bulgu yok|points to an unseen companion"), []],
-  ];
-  const EN_K = new Set("the is its it you are about as in of and this than times star light years sun's looking gives card has no does not away rich".split(" "));
-  const TR_K = new Set("bu bir ve yok kartta yıldız yıldızın yaklaşık uzakta katı göre ne kaç mı mi mu mü kadar nasıl hangi var yıldızı neyden çift".split(" "));
+  const KATLA = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", Ç: "C", Ğ: "G", İ: "I", Ö: "O", Ş: "S", Ü: "U", â: "a", î: "i", û: "u" };
+  /** Türkçe harfleri ASCII'ye indirir: "yaricapi" yazan da "yarıçapı" yazan gibi anlaşılsın. */
+  const katla = (t) => t.replace(/[çğıöşüÇĞİÖŞÜâîû]/g, (c) => KATLA[c]);
+  const kalip = (k, katli = false) => re(katli ? katla(k.src) : k.src, k.i ? "i" : "");
+  const KIMYA = K.KIMYA;
+  const KONULAR = K.KONULAR.map(([ad, p, gerek]) => [ad, re(p), gerek]);
+  const YOKLAR = K.YOKLAR.map(([p, gerek]) => [re(p), gerek]);
+  const GENEL = kalip(K.GENEL);
+  const EN_K = new Set(K.EN);
+  const TR_K = new Set(K.TR);
   const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/g;
-  const TR_OZEL = /[ğışĞİŞ]/;
+  const TR_OZEL = /[ğışĞİŞ]/; // ö, ü, ç yabancı yıldız adlarında da geçer (Boötes)
 
   function anahtarlar(facts, out = new Set()) {
     if (facts && typeof facts === "object" && !Array.isArray(facts)) {
@@ -222,7 +234,7 @@
     if (facts && typeof facts === "object" && !Array.isArray(facts)) for (const v of Object.values(facts)) yield* metinler(v);
   }
 
-  /** Metnin dili. İpucu yoksa (ör. "Hello") Python'daki gibi "tr"; site bunun yerine kendi dilini verebilir. */
+  /** Metnin dili. İpucu yoksa (ör. "Hello") esitte: site kendi dilini verir. */
   function dil(metin, esitte = "tr") {
     const kel = kelimeler(metin.toLowerCase());
     const tr = kel.filter((k) => TR_K.has(k)).length + 2 * (metin.match(TR_HARF) || []).length;
@@ -245,34 +257,113 @@
     }
     const var_ = (gerek) => gerek.some((k) => vr.has(k));
     for (const cumle of cevap.split(/(?<=[.!?])\s+|\n/u)) {
-      if (YOKLAR.some(([p]) => p.test(cumle))) continue;
+      if (YOKLAR.some(([p]) => p.test(cumle)) || GENEL.test(cumle)) continue;
       for (const [ad, p, gerek] of KONULAR) if (p.test(cumle) && !var_(gerek)) s.push(`kartta olmayan konu: ${ad}`);
     }
     for (const [p, gerek] of YOKLAR) if (p.test(cevap) && var_(gerek)) s.push("kartta olan bir şeye 'yok' dedi");
+    return s.concat(elementSorunlari(cevap));
+  }
+
+  // lm/denetim.py ozet_duzelt: model "hangi element belirgin farklı" karşılaştırmasını güvenilir yapamıyor; cevaptaki
+  // Poltergeist element özeti karttaki değerlerden kuralla yeniden yazılır (sayılar yine karttan).
+  const OZET_TR = /(?:çoğu Güneş'teki oranda; en belirgin fark \p{L}+ \([^)]*\)(?: ve \p{L}+ \([^)]*\))*|hepsinin oranı Güneş'tekine çok yakın)/gu;
+  const OZET_EN = /(?:most are in the Sun's proportions; the clearest difference is \p{L}+ \([^)]*\)(?: and \p{L}+ \([^)]*\))*|all of them are in proportions very close to the Sun's)/gu;
+  const sayi2 = (x, d) => (d === 0 ? x.toFixed(2).replace(".", ",") : x.toFixed(2));
+  function elementOzetMetni(pg, d) {
+    const els = Object.keys(pg).filter((k) => k.endsWith("_fe") && k !== "feh").map((k) => k.slice(0, -3));
+    if (els.length < 5) return null;
+    const oran = [];
+    for (const x of els) {
+      const sem = x[0].toUpperCase() + x.slice(1);
+      if (!K.ELEMENT[sem]) continue;
+      const v = pg[`${x}_fe`];
+      const e = pg[`${x}_fe_e`];
+      oran.push([sem, v, `[${sem}/Fe] = ${sayi2(v, d)}` + (e != null ? ` ± ${sayi2(e, d)}` : "")]);
+    }
+    const farkli = oran.filter((o) => Math.abs(o[1]) >= K.ELEMENT_ESIK).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2);
+    if (!farkli.length) return d === 0 ? "hepsinin oranı Güneş'tekine çok yakın" : "all of them are in proportions very close to the Sun's";
+    const parca = farkli.map(([e, v, ham]) => {
+      const yon = d === 0 ? (v > 0 ? "Güneş'tekinden fazla" : "Güneş'tekinden az") : (v > 0 ? "more than in the Sun" : "less than in the Sun");
+      return `${K.ELEMENT[e][d]} (${yon}, ${ham})`;
+    });
+    return d === 0 ? `çoğu Güneş'teki oranda; en belirgin fark ${parca.join(" ve ")}`
+      : `most are in the Sun's proportions; the clearest difference is ${parca.join(" and ")}`;
+  }
+  function ozetDuzelt(cevap, facts) {
+    const pg = facts && facts.pg;
+    if (!cevap || !pg) return cevap;
+    [[0, OZET_TR], [1, OZET_EN]].forEach(([d, r]) => {
+      const dogru = elementOzetMetni(pg, d);
+      if (dogru) cevap = cevap.replace(r, () => dogru);
+    });
+    return cevap;
+  }
+
+  // lm/denetim.py element_sorunlari: element özetinde ad, yön ve "belirgin fark" eşiği kartla uyuşmalı
+  const ELEMENT_YON = /(\p{L}+) \((Güneş'tekinden fazla|Güneş'tekinden az|more than in the Sun|less than in the Sun), \[([A-Z][a-z]?)\/Fe\] = (-?\d+[.,]\d+)/gu;
+  function elementSorunlari(cevap) {
+    const s = [];
+    for (const [, ad, yon, e, ham] of cevap.matchAll(ELEMENT_YON)) {
+      const v = parseFloat(ham.replace(",", "."));
+      const fazla = yon === "Güneş'tekinden fazla" || yon === "more than in the Sun";
+      if (K.ELEMENT[e] && !K.ELEMENT[e].includes(ad.toLocaleLowerCase("tr"))) s.push("element adı yanlış");
+      if ((fazla && v <= 0) || (!fazla && v >= 0)) s.push("element yönü yanlış");
+      if (Math.abs(v) < K.ELEMENT_ESIK) s.push("belirgin olmayan farkı belirgin dedi");
+    }
     return s;
   }
 
-  const SELAM = re("^\\W*(merhaba|selam|selamlar|günaydın|iyi (akşamlar|günler|geceler)|nasılsın|naber|kimsin|sen kimsin|" +
-    "hello|hi|hey|good (morning|evening)|how are you|who are you)\\b", "i");
-  const YILDIZ = re(
-    "yıldız|kart|uzak|ışı|sıcak|derece|parla|kadir|büyük|yarıçap|kütle|ağır|yaş|metal|kimya|neyden|oluş|" +
-    "yaklaş|hız|\\beşi\\b|çift|değiş|takımyıldız|tayf|\\btürü?\\b|görebil|görün|görül|gökyüzü|çıplak göz|anlat|özetle|bahset|\\badı\\b|" +
-    "güneş|hangisi|nasıl bir|ne biliniyor|" +
-    "\\bstar|\\bcard|\\bfar\\b|distance|light|\\bhot|temperature|bright|magnitude|\\bbig|radius|mass|\\bold\\b|\\bage\\b|" +
-    "luminos|metal|made of|chemical|moving|velocity|companion|binary|variable|constellation|spectral|\\btype|" +
-    "\\bsee\\b|naked eye|\\bsky|tell me|describe|summar|called|\\bsun\\b|what kind|what is known", "i");
+  const SELAM = kalip(K.SELAM);
+  const YILDIZ = kalip(K.YILDIZ);
+  const YILDIZ_K = kalip(K.YILDIZ, true);
+  const TAKIP_K = kalip(K.TAKIP, true);
+  const KESIN_DISI_K = kalip(K.KESIN_DISI, true);
+  const SELAM_K = kalip(K.SELAM, true);
 
-  /** null: yıldız sorusu (model çalışır). Yoksa gösterilecek hazır cevap. */
-  function konuDisi(soru, esitte = "tr") {
-    const tr = dil(soru, esitte) === "tr";
+  /** null: kartla ilgili soru (model çalışır). Yoksa gösterilecek hazır cevap. gecmis: bu kartla önceden konuşuldu mu
+   *  ("Neden?", "Bu çok mu?" gibi ara sorular ancak o zaman kartla ilgili sayılır). lm/denetim.py konu_disi. */
+  // ---- Konu uyumu ve eğitimdeki soru biçimi (lm/denetim.py soru_konusu, konu_sorunlari, kanonik_soru)
+  // "uzaklığını söyle" gibi eğitimde görülmemiş biçimlerde model konuyu karıştırabiliyor: soru tek bir konuyu
+  // açıkça soruyorsa modele o konunun eğitimdeki sorusu gider, cevabın da o konuda olması denetlenir.
+  const SORU_KONU = K.SORU_KONU.map(([k, p]) => [k, re(p, "i")]);
+  const CEVAP_KONU = Object.entries(K.CEVAP_KONU).map(([k, p]) => [k, re(p)]);
+  const CEVAP_KONU_ADI = new Set(Object.keys(K.CEVAP_KONU));
+
+  /** Sorunun tek konusu (kuralla), açık değilse null. "anlat" önceliklidir. */
+  function soruKonusu(soru) {
+    const s = katla(soru.replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase());
+    const bulunan = SORU_KONU.filter(([, r]) => r.test(s)).map(([k]) => k);
+    if (bulunan.includes("anlat")) return "anlat";
+    return bulunan.length === 1 ? bulunan[0] : null;
+  }
+
+  const cevapKonulari = (cevap) => new Set(CEVAP_KONU.filter(([, r]) => r.test(cevap)).map(([k]) => k));
+
+  /** Soru tek bir konuyu soruyorsa: cevapta o konu olmalı, en çok iki başka konuya taşabilir. */
+  function konuSorunlari(cevap, soru) {
+    const k = soruKonusu(soru);
+    if (!CEVAP_KONU_ADI.has(k)) return [];
+    const v = cevapKonulari(cevap), s = [];
+    if (!v.has(k)) s.push(`soru ${k}, cevap başka konuda`);
+    if ([...v].filter((x) => x !== k).length >= 3) s.push(`soru ${k}, cevap kartın tamamını anlatıyor`);
+    return s;
+  }
+
+  /** Modele gidecek soru: konusu açık ve yıldız kartıysa eğitimdeki biçim, yoksa sorunun kendisi. */
+  function kanonikSoru(soru, esitte = "tr", yildiz = true) {
+    const k = soruKonusu(soru);
+    if (!yildiz || !K.KANONIK[k]) return soru;
+    return K.KANONIK[k][dil(soru, esitte) === "tr" ? 0 : 1];
+  }
+
+  function konuDisi(soru, esitte = "tr", gecmis = false) {
+    const d = dil(soru, esitte);
     // Python'un re.I'si "I"yı "ı" ile de eşler; JavaScript'te Türkçe küçük harfe çevrilmiş hali de denenir
-    if (YILDIZ.test(soru) || YILDIZ.test(soru.toLocaleLowerCase("tr"))) return null;
-    if (SELAM.test(soru)) {
-      return tr ? "Merhaba! Ben Draugr. Karttaki yıldızı anlatabilirim: uzaklığını, sıcaklığını, büyüklüğünü ya da nasıl bir yıldız olduğunu sorabilirsin."
-        : "Hello! I'm Draugr. I can tell you about the star on this card: ask how far away, how hot or how big it is, or what kind of star it is.";
-    }
-    return tr ? "Ben yalnızca bu yıldızın kartı hakkında konuşabiliyorum. Örneğin \"Ne kadar uzak?\" ya da \"Bu nasıl bir yıldız?\" diye sorabilirsin."
-      : "I can only talk about the star on this card. You could ask, for example, \"How far away is it?\" or \"What kind of star is it?\"";
+    const k = katla(soru);
+    if (YILDIZ.test(soru) || YILDIZ.test(soru.toLocaleLowerCase("tr")) || YILDIZ_K.test(k) ||
+      (gecmis && TAKIP_K.test(k) && !KESIN_DISI_K.test(k))) return null;
+    const selam = SELAM.test(soru) || SELAM.test(soru.toLocaleLowerCase("tr")) || SELAM_K.test(k);
+    return K.CEVAP[d][selam ? "selam" : "disi"];
   }
 
   // ------------------------------------------------------------------ kart (data/narrate_batch.js + lm/sohbet_verisi.py)
@@ -280,19 +371,106 @@
   const KEEP = ["name", "desig", "con", "hip", "gaia", "v", "bv", "g", "bprp", "plx", "eplx", "sp", "teff", "logg", "mh",
     "rad", "teff_s", "logg_s", "mh_s", "fem", "alpha", "ca", "mg", "si", "ti", "rv", "ruwe", "lumf", "mass", "age", "var"];
 
-  /** Modelin eğitimde gördüğü olgular: yıldızın ölçülen alanları + Draugr'un türettikleri (narrate_batch.js facts). */
-  function facts(s, d) {
+  /** Modelin eğitimde gördüğü olgular: yıldızın ölçülen alanları + Draugr'un türettikleri (narrate_batch.js facts)
+   *  + kart zenginleştirmesi (lm/zengin.py ek_alanlar). gezegenler: gezegenDizini() sonucu. */
+  function facts(s, d, gezegenler = null) {
     const f = {};
-    for (const k of KEEP) if (s[k] != null && s[k] !== "") f[k] = s[k];
+    // Takımyıldızı yazmayan Gaia yıldızları: eğitimde kaynak kimliğindeki konumdan, burada doğrudan konumdan
+    const con = s.con || (global.LichTakimyildiz ? global.LichTakimyildiz.takimyildiz(s.ra, s.dec) : null);
+    for (const k of KEEP) {
+      const v = k === "con" ? con : s[k];
+      if (v != null && v !== "") f[k] = v;
+    }
     if (s._spec_skip) f.spec_dropped = s._spec_skip.why;
     const dv = {
       dist_pc: r(d.dist_pc, 4), dist_ly: r(d.dist_ly, 4), dist_err_pct: r(d.dist_err_pct, 3), dist_uncertain: d.dist_uncertain || undefined,
-      absmag: r(d.absmag, 4), lum_v_sun: r(d.lum_sun, 4), teff: r(d.teff, 5), teff_from_colour: d.teff_est || undefined,
+      absmag: r(d.absmag, 4), lum_v_sun: r(d.lum_sun, 4), teff: r(d.teff, 5),
+      teff_from_colour: (d.teff_est && !d.teff_sp) || undefined, teff_from_sp: d.teff_sp || undefined,
       cls: d.cls || undefined, cls_from_teff: d.cls_est || undefined, lum_class: d.lum ? d.lum.code : undefined,
       lum_class_from_logg: d.lum && d.lum.logg ? true : undefined, mh: r(d.mh, 3), X: r(d.X, 3), Y: r(d.Y, 3), Z: r(d.Z, 3),
     };
     f.derived = Object.fromEntries(Object.entries(dv).filter(([, v]) => v !== undefined));
+    return ekAlanlar(f, gezegenler);
+  }
+
+  // ------------------------------------------------------------------ kart zenginleştirme (lm/zengin.py)
+  const VOYAGER_KM_S = 17, YIL_S = 3.156e7, ISIK_YILI_KM = 9.4607e12;
+  const anlamli = (x, n = 2) => (!x ? x : pyRound(x, n - 1 - Math.floor(Math.log10(Math.abs(x)))));
+
+  function sonKodu(m, sp, cls, lum) {
+    if (m) return m < 0.5 ? "kc" : m < 8 ? "bc" : m < 25 ? "ny" : "kd";
+    sp = (sp || "").trim(); lum = lum || "";
+    if (sp.startsWith("O") || ["B0", "B1", "B2"].some((x) => sp.startsWith(x)) ||
+      ((lum.startsWith("I") || lum.startsWith("0")) && !["II", "III", "IV"].includes(lum))) return "ny";
+    if (cls === "M" && lum === "V") return "kc";
+    if (["A", "F", "G", "K", "M", "B"].includes(cls)) return "bc";
+    return null;
+  }
+
+  /** Kartta doğrudan yazmayan ama karttan kesin çıkan bilgiler: kütle (log g'den), yarıçap (L ve T'den), içine kaç
+   *  Dünya sığar, paralaks yoksa kaba uzaklık, Voyager 1 ile yolculuk, yıldızın sonu, bilinen gezegenleri. */
+  function ekAlanlar(f, gezegenler) {
+    const d = f.derived || (f.derived = {});
+    const pg = f.pg || {};
+    const logg = f.logg_s || f.logg || pg.logg;
+    if (!f.mass && f.rad && logg) {
+      const m = 10 ** (logg - 4.438) * f.rad ** 2;
+      if (m >= 0.08 && m <= 150) d.m_logg = anlamli(m);
+    }
+    const t = d.teff;
+    if (!f.rad && t) {
+      const L = f.lumf || (t > 4500 && t < 7500 ? d.lum_v_sun : null);
+      if (L) d.r_lt = anlamli(Math.sqrt(L) * (5772 / t) ** 2);
+    }
+    const R = f.rad || d.r_lt;
+    if (R) d.dunya_sigar = anlamli(1.295e6 * R ** 3); // (R / R_Dünya)³, R_Güneş = 109 R_Dünya
+    if (!d.dist_ly && f.g != null) { // ışınım gücü ve G parlaklığından kaba uzaklık (toz ihmal)
+      let L = f.lumf;
+      if (!L && f.rad && t) L = f.rad ** 2 * (t / 5772) ** 4;
+      if (L && L > 0) {
+        const Mbol = 4.74 - 2.5 * Math.log10(L);
+        d.dist_fot_ly = anlamli(10 ** ((f.g - Mbol + 5) / 5) * 3.2616);
+        d.L_fot = anlamli(L, 3);
+      }
+    }
+    if (d.dist_ly) d.yolculuk_yil = anlamli((d.dist_ly * ISIK_YILI_KM) / (VOYAGER_KM_S * YIL_S));
+    const son = sonKodu(f.mass || d.m_logg, f.sp, d.cls, d.lum_class);
+    if (son) d.son = son;
+    if (gezegenler) {
+      let g = null;
+      for (const a of [f.hip ? `hip:${f.hip}` : null, f.gaia ? `gaia:${f.gaia}` : null,
+        f.name ? `ad:${f.name.toLowerCase()}` : null, f.desig ? `ad:${f.desig.toLowerCase()}` : null]) {
+        if (a && a in gezegenler.anahtar) { g = gezegenler.kayit[gezegenler.anahtar[a]]; break; }
+      }
+      d.gezegen = g || 0;
+    }
     return f;
+  }
+
+  let gezegenSozu = null;
+  /** Açık Ötegezegen Kataloğu'ndan bilinen gezegenli yıldızlar (data/gezegenler.json); yalnızca Draugr'la bir kez. */
+  function gezegenDizini() {
+    if (!gezegenSozu) {
+      gezegenSozu = fetch(GEZEGEN_URL).then((y) => { if (!y.ok) throw new Error(`${GEZEGEN_URL}: ${y.status}`); return y.json(); })
+        .catch((e) => { gezegenSozu = null; throw e; });
+    }
+    return gezegenSozu;
+  }
+
+  let derinSozu = null;
+  /** Derin gök ya da kompakt cismin kartı ("dso:M031", "cmp:PSR B0531+21"); eğitimdekiyle aynı dize, yoksa null.
+   *  Kartlar (data/draugr_derin.json) ilk derin gök kartında bir kez iner. */
+  async function derinKart(id) {
+    if (!derinSozu) {
+      derinSozu = fetch(DERIN_URL).then((y) => { if (!y.ok) throw new Error(`${DERIN_URL}: ${y.status}`); return y.json(); })
+        .catch((e) => { derinSozu = null; throw e; });
+    }
+    return (await derinSozu).kart[id] || null;
+  }
+
+  /** Sohbetin kartı: modelin girdisi olan dize. */
+  async function kart(s, d) {
+    return kartGirdisi(facts(s, d, await gezegenDizini()));
   }
 
   // Python'un round(x, n)'i: tam ortadaki değerde çifte yuvarlar (toPrecision yukarı yuvarlar)
@@ -357,9 +535,16 @@
   }
 
   // ------------------------------------------------------------------ indirme ve önbellek
+  /** Eski model sürümlerinin önbelleğini sil: kullanıcının diskinde iki model birden durmasın. */
+  async function eskiOnbellekleriSil() {
+    try {
+      for (const ad of await caches.keys()) if (ad.startsWith("lichspec-draugr-") && ad !== CACHE) await caches.delete(ad);
+    } catch (e) { /* önbellek yoksa önemsiz */ }
+  }
   async function getir(url, onProgress, etiket) {
     let cache = null;
     try { cache = await caches.open(CACHE); } catch (e) { cache = null; }
+    eskiOnbellekleriSil();
     if (cache) {
       const hit = await cache.match(url);
       if (hit) return new Uint8Array(await hit.arrayBuffer());
@@ -408,9 +593,11 @@
         getir(MODEL_URL, onProgress, "Draugr modeli"),
         getir(VOCAB_URL, null, "Draugr sözlüğü"),
       ]);
-      const sp = new Parcalayici(JSON.parse(new TextDecoder().decode(sozluk)));
+      const sozlukJson = JSON.parse(new TextDecoder().decode(sozluk));
+      const sp = new Parcalayici(sozlukJson);
       const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-      return { ort, sp, session, son: sp.ozel.find(([p]) => p === SON)[1] };
+      // Bağlam uzunluğu modelle gelir (onnx_aktar.py sözlüğe yazar); eski sözlükte yoksa 1024.
+      return { ort, sp, session, blok: sozlukJson.blok || 1024, son: sp.ozel.find(([p]) => p === SON)[1] };
     })();
     hazir.catch(() => { hazir = null; });
     return hazir;
@@ -438,11 +625,13 @@
 
   async function uret(m, ids, sicaklik, iptal) {
     const { ort, session, sp, son } = m;
+    const n_en = Math.min(SINIR, m.blok - ids.length);
+    let bitti = false;
     let k = new ort.Tensor("float32", new Float32Array(0), [KATMAN, 1, BAS, 0, BAS_BOYU]);
     let v = k;
     let girdi = ids;
     const out = [];
-    for (let n = 0; n < YENI; n++) {
+    for (let n = 0; n < n_en; n++) {
       await nefes();
       if (iptal && iptal()) break;
       const sonuc = await session.run({
@@ -451,11 +640,11 @@
       });
       k = sonuc.k; v = sonuc.v;
       const t = ornekle(sonuc.logit.data, sicaklik);
-      if (t === son) break;
+      if (t === son) { bitti = true; break; }
       out.push(t);
       girdi = [t];
     }
-    return sp.decode(out).trim();
+    return { metin: sp.decode(out).trim(), bitti };
   }
 
   /**
@@ -464,19 +653,23 @@
    * Döner: { cevap, dogrulandi, deneme } (iptal edildiyse null).
    */
   async function cevapla(kart, soru, gecmis = [], { iptal, siteDili = "tr", onDeneme } = {}) {
-    const hazirCevap = konuDisi(soru, siteDili);
+    const hazirCevap = konuDisi(soru, siteDili, gecmis.length > 0);
     if (hazirCevap) return { cevap: hazirCevap, dogrulandi: true, deneme: 0 };
     const m = await yukle();
     const f = JSON.parse(kart);
+    // yıldız kartı (gök cismi ya da Phobetor kartı değil): konusu açık soru eğitimdeki biçimiyle sorulur
+    const yildiz = !("kind" in f) && !("kaynak" in f);
+    const mq = kanonikSoru(soru, siteDili, yildiz);
     let g = gecmis.slice();
-    let ids = onek(m.sp, kart, g, soru);
-    while (ids.length + YENI > BLOK && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, soru); }
-    if (ids.length + YENI > BLOK) ids = ids.slice(ids.length + YENI - BLOK);
+    let ids = onek(m.sp, kart, g, mq);
+    while (ids.length + YENI > m.blok && g.length) { g = g.slice(1); ids = onek(m.sp, kart, g, mq); }
+    if (ids.length + YENI > m.blok) ids = ids.slice(ids.length + YENI - m.blok);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
-      const c = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
+      const u = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
       if (iptal && iptal()) return null;
-      if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length) return { cevap: c, dogrulandi: true, deneme: i + 1 };
+      const c = ozetDuzelt(u.metin, f);
+      if (u.bitti && c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length && !(yildiz && konuSorunlari(c, soru).length)) return { cevap: c, dogrulandi: true, deneme: i + 1 };
     }
     return {
       cevap: dil(soru, siteDili) === "tr" ? "Bu soruya kartla doğrulanmış bir cevap üretemedim." : "I couldn't produce an answer that the card supports.",
@@ -485,7 +678,8 @@
   }
 
   global.LichDraugrLM = {
-    yukle, indirildi, cevapla, facts, kartGirdisi, konuDisi, checkNumbers, sorunlar, dil, Parcalayici,
+    yukle, indirildi, cevapla, facts, ekAlanlar, kart, derinKart, gezegenDizini, kartGirdisi, konuDisi, checkNumbers, sorunlar, ozetDuzelt, dil, Parcalayici,
+    soruKonusu, konuSorunlari, kanonikSoru,
     MODEL_URL, BOYUT_MB, get yuklendi() { return !!hazir; },
   };
 })(typeof window !== "undefined" ? window : globalThis);
