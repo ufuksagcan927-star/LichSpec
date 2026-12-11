@@ -102,6 +102,16 @@ LichSpec's own Phobetor model (MIT, like the code), converted from the trained c
 [`tools/export_phobetor_onnx.py`](tools/export_phobetor_onnx.py). It was trained on public Euclid Q1 data
 (ESA/Euclid/Euclid Consortium); no Euclid images are included.
 
+### `web/models/phobetor_genis.onnx`
+
+LichSpec's own Phobetor wide-field model (v3, MIT, like the code). It was trained on DSS2 plate images
+(STScI/NASA, through the IRSA Finder Chart service; no images are included) with labels from OpenNGC
+(M. Verga, CC BY-SA 4.0), Hunt & Reffert 2024 (A&A 686, A42), Sharpless 1959 (VII/20), Rodgers, Campbell
+& Whiteoak 1960 (VII/216), Lynds 1965 (VII/9), van den Bergh 1966 (VII/21), Acker et al. 1992 (V/84),
+Bica et al. 2008 (MNRAS 389, 678) and the 2MASS Extended Source Catalog (Jarrett et al. 2000; IRSA),
+read through VizieR and IRSA. How the labels were merged:
+[Phobetor `data/genis_v3_README.md`](https://github.com/ufuksagcan927-star/Phobetor/blob/main/data/genis_v3_README.md).
+
 ### `docs/screenshots/`
 
 Screenshots of the site. The sky imagery in them is DSS2 colour (STScI/NASA, HiPS by CDS).

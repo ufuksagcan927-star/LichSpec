@@ -37,8 +37,9 @@
   /** Katalog türü (OpenNGC Type) → modelin sınıfı; eğitim etiketleriyle aynı eşleme. */
   const CAT_CLASS = {
     G: "galaksi", GPair: "galaksi", GTrpl: "galaksi", GGroup: "galaksi", OCl: "acik_kume", GCl: "kuresel_kume",
-    PN: "gezegenimsi_bulutsu", HII: "salma_bulutsusu", EmN: "salma_bulutsusu", RfN: "yansima_bulutsusu",
-    SNR: "supernova_kalintisi", Neb: "bulutsu", "Cl+N": "kume_ve_bulutsu",
+    // v2'den beri bulutsu türleri tek "bulutsu" sınıfı (phobetor/data/genis_v2.py, SINIF_V2)
+    PN: "gezegenimsi_bulutsu", HII: "bulutsu", EmN: "bulutsu", RfN: "bulutsu",
+    SNR: "bulutsu", Neb: "bulutsu", "Cl+N": "bulutsu",
   };
 
   let model = null;   // { session, meta, backend }
