@@ -787,36 +787,70 @@
   // -------------------------------------------------------------- Draugr sohbeti
   /**
    * Kartın "Draugr'a sor" bölümü. Model yalnızca kullanıcı "indir" dediğinde iner ve tarayıcıda saklanır;
-   * daha önce indirildiyse doğrudan soru kutusu açılır. Sohbet bu yıldızın kartıyla yapılır: başka yıldıza
+   * daha önce indirildiyse doğrudan soru kutusu açılır. Sohbet açık kartla yapılır: başka bir karta
    * geçilince yeniden başlar. Cevaplar kartla denetlenir (web/js/draugr_lm.js).
    */
   let draugrToken = 0;
+  const duzMetin = (h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  // "Bu yıldızı anlat" türü istekler: kartın üstündeki şablon anlatım zaten bu (doğrulanmış, yalnızca ölçülen
+  // değerler). Model çalıştırılmaz, şablon verilir; sohbet geçmişine de eğitimdeki gibi ilk tur olarak girer.
+  const ANLAT = /^\W*(bu (yıldızı|cismi|galaksiyi|bulutsuyu|kümeyi) (bana )?anlat|bana bu (yıldızdan|cisimden) bahset|bu (yıldızdan|cisimden) bahset|bu (yıldız|cisim) hakkında ne biliniyor|kartı özetle|anlat|tell me about (this|the) (star|object)|describe (this|the) (star|object)|what is known about (this|the) (star|object)|summari[sz]e the card|describe it|tell me about it)\W*$/i;
+
+  /** Yıldız kartının sohbeti. Kart ilk soruda hazırlanır: bilinen gezegenler dizini (data/gezegenler.json) o zaman
+   *  bir kez iner. İnemezse kart gezegen alanı olmadan kurulur; Draugr o zaman gezegen sorusuna "kartta yok" der. */
   function draugrChat(box, s, d) {
-    if (!box || !window.LichDraugrLM) return;
+    const M = window.LichDraugrLM;
+    if (!box || !M) return;
+    draugrSohbet(box, {
+      kart: () => M.kart(s, d).catch((e) => { console.warn("Draugr gezegen dizini:", e); return M.kartGirdisi(M.facts(s, d)); }),
+      // Eğitimdeki gibi: anlatım + (varsa) bir satırda Poltergeist cümleleri (lm/sohbet_verisi.py kart_sohbetleri)
+      sablon: () => {
+        const t = D.narrate(s, d).map(duzMetin).join("\n");
+        const pg = s.pg && window.LichPoltergeist ? window.LichPoltergeist.cumleler(s.pg).map(([tr, en]) => (EN ? en : tr)).join(" ") : "";
+        return pg ? `${t}\n${pg}` : t;
+      },
+      ornek: EN ? ["How far away is it?", "How hot is it?", "What kind of star is it?", "Can I see it with the naked eye?"]
+        : ["Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?", "Çıplak gözle görebilir miyim?"],
+      nesne: L("yıldız", "star"),
+    });
+  }
+
+  /** Derin gök ve kompakt cisim kartının sohbeti. Kart, eğitimdekiyle aynı olsun diye hazır gelir
+   *  (data/draugr_derin.json, Draugr reposu lm/site_derin_kartlar.py); kartı olmayan cisimde bölüm gösterilmez. */
+  function draugrDeepChat(box, o, c) {
+    const M = window.LichDraugrLM;
+    if (!box || !M) return;
+    const id = `${o.kind === "dso" ? "dso" : "cmp"}:${o.id}`;
+    M.derinKart(id).then((kart) => {
+      if (!kart || !box.isConnected) return;
+      box.closest(".section").hidden = false;
+      const narr = () => (o.kind === "dso" ? D.narrateDeep(o, c) : D.narrateCompact(o, c)).map(duzMetin).join("\n");
+      draugrSohbet(box, {
+        kart: async () => kart,
+        sablon: narr,
+        ornek: EN ? ["What is this?", "How far away is it?", "How big is it?", "Can I see it with a telescope?"]
+          : ["Bu ne?", "Ne kadar uzak?", "Ne kadar büyük?", "Teleskopla görebilir miyim?"],
+        nesne: L("cisim", "object"),
+      });
+    }).catch((e) => console.warn("Draugr derin gök kartları:", e));
+  }
+
+  function draugrSohbet(box, { kart: kartKur, sablon, ornek: ORNEK, nesne }) {
     const M = window.LichDraugrLM;
     const token = ++draugrToken;
     const live = () => token === draugrToken && box.isConnected;
-    // Kart soru anında kurulur: Poltergeist tahmini ("pg") sohbet açıldıktan sonra gelebilir
-    const kartNow = () => M.kartGirdisi(M.facts(s, d));
+    // Kart her soruda yeniden kurulur: Poltergeist tahmini ("pg") sohbet açıldıktan sonra gelebilir
+    // (gezegen dizini M.kart içinde bir kez iner)
+    const kartHazir = () => kartKur();
     const gecmis = [];
-    const ORNEK = EN ? ["How far away is it?", "How hot is it?", "What kind of star is it?", "Can I see it with the naked eye?"]
-      : ["Ne kadar uzak?", "Ne kadar sıcak?", "Bu nasıl bir yıldız?", "Çıplak gözle görebilir miyim?"];
-    // "Bu yıldızı anlat" türü istekler: kartın üstündeki şablon anlatım zaten bu (doğrulanmış, yalnızca ölçülen
-    // değerler). Model çalıştırılmaz, şablon verilir; sohbet geçmişine de eğitimdeki gibi ilk tur olarak girer.
-    const ANLAT = /^\W*(bu yıldızı (bana )?anlat|bana bu yıldızdan bahset|bu yıldızdan bahset|bu yıldız hakkında ne biliniyor|kartı özetle|anlat|tell me about (this|the) star|describe (this|the) star|what is known about (this|the) star|summari[sz]e the card|describe it|tell me about it)\W*$/i;
-    // Eğitimdeki gibi: anlatım + (varsa) bir satırda Poltergeist cümleleri (lm/sohbet_verisi.py kart_sohbetleri)
-    const sablon = () => {
-      const t = D.narrate(s, d).map((h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")).join("\n");
-      const pg = s.pg && window.LichPoltergeist ? window.LichPoltergeist.cumleler(s.pg).map(([tr, en]) => (EN ? en : tr)).join(" ") : "";
-      return pg ? `${t}\n${pg}` : t;
-    };
 
     const chatUi = () => {
       box.innerHTML = `
         <div class="dr-log" aria-live="polite"></div>
         <div class="dr-suggest">${ORNEK.map((q) => `<button type="button" class="chip dr-q">${esc(q)}</button>`).join("")}</div>
         <form class="dr-form">
-          <input type="text" maxlength="200" placeholder="${L("Bu yıldız hakkında bir şey sor…", "Ask something about this star…")}" aria-label="${L("Draugr'a soru", "Question for Draugr")}">
+          <input type="text" maxlength="200" placeholder="${L(`Bu ${nesne} hakkında bir şey sor…`, `Ask something about this ${nesne}…`)}" aria-label="${L("Draugr'a soru", "Question for Draugr")}">
           <button class="btn primary" type="submit">${L("Sor", "Ask")}</button>
         </form>
         <p class="note">${L("Draugr yalnızca bu kartın ölçümleriyle konuşur. Her cevap kartla denetlenir: kartta olmayan bir sayı ya da konu içeren cevap gösterilmez. Model tarayıcında çalışır, sorular hiçbir yere gönderilmez.",
@@ -845,7 +879,8 @@
         }
         const wait = add("a wait", M.yuklendi ? L("Düşünüyor…", "Thinking…") : L("Draugr hazırlanıyor…", "Getting Draugr ready…"));
         try {
-          const r = await M.cevapla(kartNow(), q, gecmis, {
+          const kart = await kartHazir();
+          const r = await M.cevapla(kart, q, gecmis, {
             iptal: () => !live(),
             siteDili: EN ? "en" : "tr",
             onDeneme: (i) => {
@@ -855,7 +890,7 @@
           if (!live() || !r) return;
           wait.remove();
           add(r.dogrulandi ? "a" : "a unverified", r.dogrulandi ? r.cevap
-            : `${r.cevap} ${L("Kartın üstündeki Anlatım bölümü bu yıldızı şablonla, yalnızca ölçülen değerlerle anlatıyor.", "The Narration section at the top of the card describes this star with the template, from measured values only.")}`);
+            : `${r.cevap} ${L("Kartın üstündeki Anlatım bölümü aynı bilgileri şablonla, yalnızca ölçülen değerlerle anlatıyor.", `The Narration section at the top of the card describes this ${nesne} with the template, from measured values only.`)}`);
           if (r.dogrulandi && r.deneme > 0) gecmis.push([q, r.cevap]);
         } catch (e) {
           console.error("Draugr:", e);
@@ -871,8 +906,8 @@
     const downloadUi = () => {
       box.innerHTML = `
         <button class="btn primary" type="button" id="dr-get">${L(`Draugr'u indir (${M.BOYUT_MB} MB)`, `Download Draugr (${M.BOYUT_MB} MB)`)}</button>
-        <p class="note">${L("Draugr, bu yıldız hakkındaki sorularını kartın ölçümleriyle cevaplayan küçük bir dil modeli (42 milyon parametre). Yalnızca bir kez iner, sonra tarayıcında saklanır; tamamen tarayıcında çalışır.",
-    "Draugr is a small language model (42 million parameters) that answers your questions about this star from the card's measurements. It downloads once and is then kept in your browser; it runs entirely in your browser.")}</p>`;
+        <p class="note">${L("Draugr, bu kart hakkındaki sorularını kartın ölçümleriyle cevaplayan küçük bir dil modeli (42 milyon parametre). Yalnızca bir kez iner, sonra tarayıcında saklanır. Model kendi bilgisayarında (ya da telefonunda) çalışır; soruların hiçbir sunucuya gönderilmez.",
+    `Draugr is a small language model (42 million parameters) that answers your questions about this ${nesne} from the card's measurements. It downloads once and is then kept in your browser. The model runs on your own computer (or phone); your questions are not sent to any server.`)}</p>`;
       const btn = box.querySelector("#dr-get");
       btn.onclick = async () => {
         btn.disabled = true;
@@ -975,8 +1010,13 @@
         <h3>${L("Kaynaklar", "Sources")}</h3>
         <ul class="sources">${LichDeep.sources(o).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       </div>
+      <div class="section" hidden>
+        <h3>${L("Draugr'a sor", "Ask Draugr")} <span class="tag draugr">${L("Draugr · dil modeli", "Draugr · language model")}</span></h3>
+        <div id="draugr-chat"></div>
+      </div>
       ${o.kind === "dso" && window.LichArchive ? `<div class="deep-actions" hidden><button id="btn-archive" class="btn" type="button" title="${esc(L("DSS2 plak taramasını IRSA'dan indirir ve Phobetor geniş alan modelini tarayıcında çalıştırır", "Downloads the DSS2 plate scan from IRSA and runs the Phobetor wide-field model in your browser"))}">${L(`Çevresini arşiv görüntüsünde tara (${D.fmt(LichArchive.fieldFov(o), 0)}′)`, `Scan its field in the archive image (${D.fmt(LichArchive.fieldFov(o), 0)}′)`)}</button></div>` : ""}`;
     LichDeep.drawIcon($(".deep-icon", body), o);
+    draugrDeepChat($("#draugr-chat", body), o, c);
     const ab = $("#btn-archive", body);
     if (ab) {
       ab.onclick = () => openArchive(o);
@@ -1327,6 +1367,19 @@
 
   // -------------------------------------------------------------- fotoğraf yükleme
   function initUpload() {
+    // Phobetor modeli ilk kez inmeden önce açık penceredeki durum satırında onay iste (boyutuyla).
+    LichPhobetor.onay = (url, mb) => new Promise((resolve) => {
+      const yer = document.querySelector("dialog[open] .upload-status");
+      if (!yer) { resolve(true); return; }
+      const boyut = mb ? ` (${mb} MB)` : "";
+      yer.hidden = false;
+      yer.className = "upload-status";
+      yer.innerHTML = `<p>${L(`Bu tarama için Phobetor modelinin tarayıcına inmesi gerekiyor${boyut}. Yalnızca ilk seferde iner, sonra tarayıcında saklanır. Model kendi bilgisayarında (ya da telefonunda) çalışır; görüntü hiçbir sunucuya gönderilmez.`,
+        `This scan needs the Phobetor model to be downloaded to your browser${boyut}. It downloads only the first time and is then kept in your browser. The model runs on your own computer (or phone); the image is not sent to any server.`)}</p>
+        <div class="solve-actions"><button class="btn primary" type="button" data-onay="1">${L(`İndir${boyut}`, `Download${boyut}`)}</button>
+        <button class="btn" type="button" data-onay="0">${L("Vazgeç", "Cancel")}</button></div>`;
+      yer.querySelectorAll("[data-onay]").forEach((b) => b.onclick = () => resolve(b.dataset.onay === "1"));
+    });
     const dlg = $("#upload-dialog"), drop = $("#drop"), file = $("#file"), status = $("#upload-status");
     $("#btn-upload").onclick = () => dlg.showModal();
     ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
