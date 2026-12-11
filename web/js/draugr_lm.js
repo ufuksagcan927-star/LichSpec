@@ -23,7 +23,9 @@
   const CACHE = "lichspec-draugr-v3"; // model değişince sürüm artırılır, eski kopya kullanılmaz (sohbet_v3: 1536 bağlam)
   const BOYUT_MB = 43;
   const KART = "<|kart|>", SORU = "<|soru|>", CEVAP = "<|cevap|>", SON = "<|son|>";
-  const YENI = 500, DENEME = 4, TOP_K = 40;
+  // YENI: soruya ayrılan en az yer (geçmiş bunu bırakacak kadar kısaltılır); SINIR: cevap en çok bu kadar parça,
+  // bağlam dolarsa daha az. <|son|> gelmeden kesilen cevap yarımdır, yeniden üretilir (Draugr lm/sohbet.py, #15).
+  const YENI = 500, SINIR = 900, DENEME = 4, TOP_K = 40;
   const KATMAN = 8, BAS = 8, BAS_BOYU = 64;
 
   // ------------------------------------------------------------------ Python düzenli ifade yardımcıları
@@ -623,11 +625,13 @@
 
   async function uret(m, ids, sicaklik, iptal) {
     const { ort, session, sp, son } = m;
+    const n_en = Math.min(SINIR, m.blok - ids.length);
+    let bitti = false;
     let k = new ort.Tensor("float32", new Float32Array(0), [KATMAN, 1, BAS, 0, BAS_BOYU]);
     let v = k;
     let girdi = ids;
     const out = [];
-    for (let n = 0; n < YENI; n++) {
+    for (let n = 0; n < n_en; n++) {
       await nefes();
       if (iptal && iptal()) break;
       const sonuc = await session.run({
@@ -636,11 +640,11 @@
       });
       k = sonuc.k; v = sonuc.v;
       const t = ornekle(sonuc.logit.data, sicaklik);
-      if (t === son) break;
+      if (t === son) { bitti = true; break; }
       out.push(t);
       girdi = [t];
     }
-    return sp.decode(out).trim();
+    return { metin: sp.decode(out).trim(), bitti };
   }
 
   /**
@@ -662,9 +666,10 @@
     if (ids.length + YENI > m.blok) ids = ids.slice(ids.length + YENI - m.blok);
     for (let i = 0; i < DENEME; i++) {
       onDeneme && onDeneme(i + 1);
-      const c = ozetDuzelt(await uret(m, ids, i === 0 ? 0 : 0.7, iptal), f);
+      const u = await uret(m, ids, i === 0 ? 0 : 0.7, iptal);
       if (iptal && iptal()) return null;
-      if (c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length && !(yildiz && konuSorunlari(c, soru).length)) return { cevap: c, dogrulandi: true, deneme: i + 1 };
+      const c = ozetDuzelt(u.metin, f);
+      if (u.bitti && c && !checkNumbers(c, f).length && !sorunlar(c, soru, f, siteDili).length && !(yildiz && konuSorunlari(c, soru).length)) return { cevap: c, dogrulandi: true, deneme: i + 1 };
     }
     return {
       cevap: dil(soru, siteDili) === "tr" ? "Bu soruya kartla doğrulanmış bir cevap üretemedim." : "I couldn't produce an answer that the card supports.",

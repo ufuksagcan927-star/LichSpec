@@ -92,6 +92,14 @@ function brightStarsInFrame(page) {
       r.fulfill({ path: f, contentType: f.endsWith(".wasm") ? "application/wasm" : "application/javascript", headers: { "access-control-allow-origin": "*" } });
     });
   }
+  // Phobetor modeli ilk inişten önce onay ister (İndir / Vazgeç): kullanıcı gibi "İndir"e bas, kaç kez sorulduğunu say
+  await page.addInitScript(() => {
+    window.__onaySayisi = 0;
+    new MutationObserver(() => {
+      const b = document.querySelector('dialog[open] [data-onay="1"]');
+      if (b && !b.dataset.tiklandi) { b.dataset.tiklandi = "1"; window.__onaySayisi++; b.click(); }
+    }).observe(document, { childList: true, subtree: true });
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && /phobetor|solve|onnx|ort|wasm|worker/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
