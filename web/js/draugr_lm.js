@@ -390,6 +390,8 @@
       lum_class_from_logg: d.lum && d.lum.logg ? true : undefined, mh: r(d.mh, 3), X: r(d.X, 3), Y: r(d.Y, 3), Z: r(d.Z, 3),
     };
     f.derived = Object.fromEntries(Object.entries(dv).filter(([, v]) => v !== undefined));
+    // Poltergeist tahmini (web/js/poltergeist.js; Draugr lm/tahmin_kartlari.py ile aynı biçim), eğitimdeki gibi en sonda
+    if (s.pg) f.pg = { ...s.pg };
     return ekAlanlar(f, gezegenler);
   }
 

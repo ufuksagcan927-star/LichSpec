@@ -21,6 +21,10 @@ Built by [`tools/build_bright_catalog.py`](tools/build_bright_catalog.py) from:
   Gaia data © ESA/Gaia/DPAC, licensed under
   [CC BY-SA 3.0 IGO](https://creativecommons.org/licenses/by-sa/3.0/igo/). Because the
   file contains Gaia DR3 values, `bright_stars.json` is shared under the same licence.
+- **Gaia DR3 XP spectra** for the Poltergeist estimate in the star card are read live (not stored) from the
+  GAVO Data Center's `gdr3spec.spectra` table (https://dc.g-vo.org), the Gaia DR3 BP/RP spectra sampled at
+  400–800 nm. Gaia data © ESA/Gaia/DPAC, CC BY-SA 3.0 IGO (De Angeli et al. 2023, Montegriffo et al. 2023).
+  The Poltergeist model (`web/models/poltergeist_lite.*`) was trained on GALAH DR4 labels (Buder et al. 2025).
 - **Star names and designations** from `starnames.json`, the V magnitudes and B−V colours of
   those fainter named stars from `stars.14.json` (XHIP, Anderson & Francis 2012), and the
   constellation boundaries from `constellations.bounds.json` (Davenhall & Leggett 1989, used to
